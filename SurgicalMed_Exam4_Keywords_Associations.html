@@ -1,0 +1,5208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Exam</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #1a2332;
+    --ink-soft: #5a6675;
+    --accent: #1f5fa8;
+    --accent-soft: #e8f0fa;
+    --green: #1e8a4c;
+    --green-bg: #e7f6ee;
+    --red: #c0392b;
+    --red-bg: #fdecea;
+    --amber: #b7791f;
+    --amber-bg: #fdf3e3;
+    --border: #dde3ec;
+    --radius: 14px;
+    --shadow: 0 2px 10px rgba(20, 35, 60, 0.07);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px 16px 110px; }
+
+  /* Header */
+  header {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.15rem; font-weight: 700; }
+  .progress-meta { font-size: 0.85rem; color: var(--ink-soft); white-space: nowrap; }
+  .progress-track {
+    flex-basis: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-fill { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 0.25s; }
+
+  /* Question card */
+  .qcard {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px 22px;
+    margin-bottom: 14px;
+  }
+  .qnum {
+    display: inline-block;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 2px 12px;
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+  }
+  .stem { margin-bottom: 14px; white-space: pre-wrap; }
+  .pending { margin-top: 14px; padding: 10px 12px; border: 1px dashed #c9ccd2; border-radius: 8px;
+    color: #6b7280; font-size: 0.9em; text-align: center; }
+  .qimg { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); margin: 0 0 14px; display: block; }
+
+  /* Lab table: vignettes with several lab values render them as a scannable
+     Test / Result / Reference Range table instead of a run-on sentence. */
+  .labs { width: 100%; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px;
+    font-size: 0.95em; background: #fbfbf9; border: 1px solid #e3e1dc; border-radius: 10px; overflow: hidden; }
+  .labs th, .labs td { text-align: left; padding: 9px 14px; border-bottom: 1px solid #e3e1dc; vertical-align: top; }
+  .labs th { font-weight: 500; color: var(--ink-soft); }
+  .labs td:not(:first-child), .labs th:not(:first-child) { border-left: 1px solid #e3e1dc; }
+  .labs tr:last-child td { border-bottom: 0; }
+  .labs td.ref { color: var(--ink-soft); white-space: nowrap; }
+  .labs td.res { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .group.c3 .labs, .group.c4 .labs { font-size: 0.92em; }
+  .group.c3 .labs th, .group.c3 .labs td, .group.c4 .labs th, .group.c4 .labs td { padding: 5px 10px; }
+  @media (max-width: 520px) { .labs th, .labs td { padding: 7px 9px; } .labs td.ref, .labs td.res { white-space: normal; } }
+
+  .opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: #fbfcfe;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .opt:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .opt:disabled { cursor: default; }
+  .opt .letter {
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 1.4em;
+  }
+  .opt.correct { border-color: var(--green); background: var(--green-bg); }
+  .opt.correct .letter { color: var(--green); }
+  .opt.incorrect { border-color: var(--red); background: var(--red-bg); }
+  .opt.incorrect .letter { color: var(--red); }
+  .opt.dim { opacity: 0.55; }
+
+  /* Flag for review: a bookmark the learner can toggle on any question at any time */
+  .flagrow { margin-top: 12px; }
+  .flagbtn { font: inherit; font-size: 0.82em; font-weight: 600; cursor: pointer; background: transparent;
+    border: 1.5px dashed var(--border); border-radius: 8px; padding: 4px 11px; color: var(--ink-soft); }
+  .flagbtn:hover { border-color: var(--amber); color: var(--amber); }
+  .flagbtn.on { background: var(--amber-bg); border-style: solid; border-color: var(--amber); color: var(--amber); }
+
+  .feedback {
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-top: 4px;
+    font-size: 0.95rem;
+  }
+  .feedback.good { background: var(--green-bg); border-left: 4px solid var(--green); }
+  .feedback.bad { background: var(--red-bg); border-left: 4px solid var(--red); }
+  .feedback .verdict { font-weight: 700; margin-bottom: 4px; }
+  .feedback.good .verdict { color: var(--green); }
+  .feedback.bad .verdict { color: var(--red); }
+  .feedback .obj { margin-top: 6px; font-size: 0.85rem; color: var(--ink-soft); font-style: italic; }
+
+  /* Tiered compact layout: the more questions on the page, the tighter the text,
+     so vignette + follow-ups fit with as little scrolling as possible. */
+  .group.c2 { font-size: 16px; }
+  .group.c3 { font-size: 14.5px; line-height: 1.45; }
+  .group.c4 { font-size: 13.5px; line-height: 1.4; }
+  .group.c3 .qcard, .group.c4 .qcard { padding: 12px 14px; margin-bottom: 10px; }
+  .group.c2 .qcard { padding: 16px 18px; margin-bottom: 12px; }
+  .group.c3 .opt, .group.c4 .opt { padding: 6px 10px; margin-bottom: 5px; border-width: 1.5px; }
+  .group.c2 .opt { padding: 8px 12px; margin-bottom: 6px; }
+  .group.c3 .stem, .group.c4 .stem { margin-bottom: 8px; }
+  .group.c3 .feedback, .group.c4 .feedback { padding: 8px 12px; font-size: 0.92em; }
+  .group.c3 .qnum, .group.c4 .qnum { margin-bottom: 6px; padding: 1px 10px; }
+  @media (min-width: 760px) {
+    .group.c3 .followups, .group.c4 .followups {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .group.c3 .followups .qcard, .group.c4 .followups .qcard { margin-bottom: 10px; }
+  }
+
+  /* Missed-questions review page */
+  .review-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .qcard.context { background: var(--accent-soft); border: 1px dashed var(--accent); box-shadow: none; }
+  .qcard.context .qnum { background: var(--card); }
+
+  /* Nav bar */
+  .navbar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 12px rgba(20,35,60,0.08);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    z-index: 20;
+  }
+  .navbar-inner {
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .btn {
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: filter 0.12s;
+  }
+  .btn:hover { filter: brightness(0.95); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.ghost { background: var(--accent-soft); color: var(--accent); }
+  .btn.grade { background: var(--amber-bg); color: var(--amber); }
+  .btn.submit { background: var(--green); color: #fff; }
+  .spacer { flex: 1; }
+
+  /* Results */
+  .results-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 26px 24px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .score-big { font-size: 3rem; font-weight: 800; color: var(--accent); }
+  .score-sub { color: var(--ink-soft); margin-bottom: 4px; }
+  .score-note { font-size: 0.85rem; color: var(--ink-soft); font-style: italic; }
+  .sections-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px 24px;
+    margin-bottom: 16px;
+  }
+  .sections-card h2 { font-size: 1.05rem; margin-bottom: 14px; }
+  .sec-row { margin-bottom: 14px; }
+  .sec-head { display: flex; justify-content: space-between; font-size: 0.92rem; margin-bottom: 4px; gap: 8px; }
+  .sec-name { font-weight: 600; }
+  .sec-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 1px 8px;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  .sec-tag.strong { background: var(--green-bg); color: var(--green); }
+  .sec-tag.weak { background: var(--red-bg); color: var(--red); }
+  .sec-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; }
+  .sec-fill { height: 100%; border-radius: 5px; background: var(--accent); }
+  .sec-fill.hi { background: var(--green); }
+  .sec-fill.lo { background: var(--red); }
+  .results-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+
+  .banner {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="exam-title">Exam</h1>
+    <div class="progress-meta" id="progress-meta"></div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+  </header>
+  <div id="banner" class="banner hidden"></div>
+  <main id="main"></main>
+</div>
+
+<div class="navbar" id="navbar">
+  <div class="navbar-inner">
+    <button class="btn ghost" id="btn-back">&larr; Back</button>
+    <button class="btn primary" id="btn-next">Next &rarr;</button>
+    <div class="spacer"></div>
+    <button class="btn grade" id="btn-grade">Grade completed</button>
+    <button class="btn submit" id="btn-submit">Submit exam</button>
+  </div>
+</div>
+
+<script>
+// Injected by the Interactive Exam skill. Structure:
+// { title, questions: [{id, group, stem, options:[{letter,text}], answer, explanation, objective, section, image?}] }
+const EXAM_DATA = {
+ "title": "Surgical Med Exam 4 — Keywords, Associations & Rules",
+ "questions": [
+  {
+   "id": "1",
+   "group": 1,
+   "stem": "Neck lump; US and TFTs done → Test that labels the nodule hot vs cold:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Sestamibi scan"
+    },
+    {
+     "letter": "B",
+     "text": "Technetium uptake scan"
+    },
+    {
+     "letter": "C",
+     "text": "CT neck with contrast"
+    },
+    {
+     "letter": "D",
+     "text": "Fine-needle aspiration"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Nodule engine: US + TFTs → uptake scan (hot vs cold) → FNA → thyroidectomy.",
+   "objective": "ENT · thyroid nodule workup",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "1a",
+   "group": 1,
+   "stem": "Cold nodule on uptake scan → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Radioiodine ablation"
+    },
+    {
+     "letter": "B",
+     "text": "Fine-needle aspiration"
+    },
+    {
+     "letter": "C",
+     "text": "Total thyroidectomy"
+    },
+    {
+     "letter": "D",
+     "text": "Repeat scan in 6 months"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Cold nodules get FNA; cytology decides cancer. Hot nodules are rarely malignant and are not FNA'd.",
+   "objective": "ENT · thyroid nodule workup",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "1b",
+   "group": 1,
+   "stem": "FNA cytology shows malignancy → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Radioiodine alone"
+    },
+    {
+     "letter": "B",
+     "text": "Methimazole"
+    },
+    {
+     "letter": "C",
+     "text": "Serial ultrasound"
+    },
+    {
+     "letter": "D",
+     "text": "Thyroidectomy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Malignancy on FNA → thyroidectomy. Thyroid cancer carries a good prognosis even with recurrence.",
+   "objective": "ENT · thyroid nodule workup",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "1c",
+   "group": 1,
+   "stem": "Thyroid cancer with the best prognosis → Type:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Papillary"
+    },
+    {
+     "letter": "B",
+     "text": "Anaplastic"
+    },
+    {
+     "letter": "C",
+     "text": "Medullary"
+    },
+    {
+     "letter": "D",
+     "text": "Follicular"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Papillary = most common and best prognosis; anaplastic = worst.",
+   "objective": "ENT · thyroid nodule workup",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "2",
+   "group": 2,
+   "stem": "Woman, 30–50, smoker, diffuse ↑ uptake, TSI positive → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Solitary toxic nodule"
+    },
+    {
+     "letter": "B",
+     "text": "Toxic multinodular goiter"
+    },
+    {
+     "letter": "C",
+     "text": "Thyroid cancer"
+    },
+    {
+     "letter": "D",
+     "text": "Graves' disease"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Graves' = autoimmune, MCC of hyperthyroidism (60–80%); diffuse uptake, TSI/TRAb.",
+   "objective": "ENT · hyperthyroid causes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "2a",
+   "group": 2,
+   "stem": "Patchy hot areas on uptake scan → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Graves' disease"
+    },
+    {
+     "letter": "B",
+     "text": "Thyroid cancer"
+    },
+    {
+     "letter": "C",
+     "text": "Toxic multinodular goiter"
+    },
+    {
+     "letter": "D",
+     "text": "Solitary toxic nodule"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Toxic MNG: nodules make hormone independent of TSH → patchy uptake.",
+   "objective": "ENT · hyperthyroid causes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "2b",
+   "group": 2,
+   "stem": "One hot nodule, rest of the gland suppressed → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Graves' disease"
+    },
+    {
+     "letter": "B",
+     "text": "Thyroid cancer"
+    },
+    {
+     "letter": "C",
+     "text": "Solitary toxic nodule"
+    },
+    {
+     "letter": "D",
+     "text": "Toxic multinodular goiter"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Single autonomous nodule; rarely malignant.",
+   "objective": "ENT · hyperthyroid causes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "2c",
+   "group": 2,
+   "stem": "After total thyroidectomy → Lifelong need:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Radioiodine"
+    },
+    {
+     "letter": "B",
+     "text": "Thyroid hormone replacement"
+    },
+    {
+     "letter": "C",
+     "text": "Calcium supplementation"
+    },
+    {
+     "letter": "D",
+     "text": "Methimazole"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Total/subtotal thyroidectomy → hypothyroid → thyroid replacement + long-term TFTs.",
+   "objective": "ENT · hyperthyroid causes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "3",
+   "group": 3,
+   "stem": "Hours after thyroidectomy: neck swelling + stridor → First move:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Open the incision at bedside"
+    },
+    {
+     "letter": "B",
+     "text": "Nebulized racemic epinephrine"
+    },
+    {
+     "letter": "C",
+     "text": "IV calcium gluconate"
+    },
+    {
+     "letter": "D",
+     "text": "Emergent CT of the neck"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Expanding hematoma compressing the airway → open the incision at the bedside, then OR.",
+   "objective": "ENT · complications after neck surgery",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "3a",
+   "group": 3,
+   "stem": "Perioral tingling and cramps the day after thyroidectomy → Cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Thyroid storm"
+    },
+    {
+     "letter": "B",
+     "text": "Recurrent laryngeal nerve injury"
+    },
+    {
+     "letter": "C",
+     "text": "Parathyroid injury"
+    },
+    {
+     "letter": "D",
+     "text": "Expanding neck hematoma"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Hypoparathyroidism → low Ca → Chvostek/Trousseau; check Ca, give calcium ± calcitriol.",
+   "objective": "ENT · complications after neck surgery",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "3b",
+   "group": 3,
+   "stem": "Hoarseness immediately after thyroidectomy → Nerve injured:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hypoglossal nerve"
+    },
+    {
+     "letter": "B",
+     "text": "Recurrent laryngeal nerve"
+    },
+    {
+     "letter": "C",
+     "text": "Marginal mandibular nerve"
+    },
+    {
+     "letter": "D",
+     "text": "Greater auricular nerve"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Unilateral RLN → hoarse. Persistent → laryngoscopy.",
+   "objective": "ENT · complications after neck surgery",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "3c",
+   "group": 3,
+   "stem": "Bilateral recurrent laryngeal nerve injury → Danger:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hypocalcemia"
+    },
+    {
+     "letter": "B",
+     "text": "Facial droop"
+    },
+    {
+     "letter": "C",
+     "text": "Airway obstruction"
+    },
+    {
+     "letter": "D",
+     "text": "Tongue deviation"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Both cords paralyzed → airway obstruction.",
+   "objective": "ENT · complications after neck surgery",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "4",
+   "group": 4,
+   "stem": "Stones, bones, abdominal groans, psychiatric moans + polyuria → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Familial hypocalciuric hypercalcemia"
+    },
+    {
+     "letter": "B",
+     "text": "Secondary hyperparathyroidism"
+    },
+    {
+     "letter": "C",
+     "text": "Primary hyperparathyroidism"
+    },
+    {
+     "letter": "D",
+     "text": "Hyperthyroidism"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Ca ↑ + PTH ↑ (or inappropriately normal), phos ↓.",
+   "objective": "ENT · primary hyperparathyroidism",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "4a",
+   "group": 4,
+   "stem": "Primary hyperparathyroidism → Most common cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "MEN 1"
+    },
+    {
+     "letter": "B",
+     "text": "Parathyroid carcinoma"
+    },
+    {
+     "letter": "C",
+     "text": "Four-gland hyperplasia"
+    },
+    {
+     "letter": "D",
+     "text": "Single benign adenoma"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Adenoma → hyperplasia → neck radiation → MEN 1 (rare) → carcinoma (rare).",
+   "objective": "ENT · primary hyperparathyroidism",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "4b",
+   "group": 4,
+   "stem": "High Ca, high PTH, LOW 24-h urine calcium → Think:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Familial hypocalciuric hypercalcemia"
+    },
+    {
+     "letter": "B",
+     "text": "Vitamin D toxicity"
+    },
+    {
+     "letter": "C",
+     "text": "Secondary hyperparathyroidism"
+    },
+    {
+     "letter": "D",
+     "text": "Parathyroid adenoma"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Low urine Ca on the 24-h collection points to FHH, not an adenoma.",
+   "objective": "ENT · primary hyperparathyroidism",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "4c",
+   "group": 4,
+   "stem": "Pre-op localization of a parathyroid adenoma → Test:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Sestamibi scan"
+    },
+    {
+     "letter": "B",
+     "text": "CT abdomen"
+    },
+    {
+     "letter": "C",
+     "text": "Technetium thyroid scan"
+    },
+    {
+     "letter": "D",
+     "text": "DEXA scan"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Localize pre-op with sestamibi / neck US.",
+   "objective": "ENT · primary hyperparathyroidism",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "5",
+   "group": 5,
+   "stem": "Asymptomatic primary HPT in a 44-year-old → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cinacalcet"
+    },
+    {
+     "letter": "B",
+     "text": "Bisphosphonate alone"
+    },
+    {
+     "letter": "C",
+     "text": "Parathyroidectomy"
+    },
+    {
+     "letter": "D",
+     "text": "Observation"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Asymptomatic still operates with any: Ca >1 above ULN, age <50, osteoporosis/fragility fx, eGFR <60, stones.",
+   "objective": "ENT · parathyroidectomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "5a",
+   "group": 5,
+   "stem": "Intra-op confirmation the culprit gland is out → Test:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Frozen section of thyroid"
+    },
+    {
+     "letter": "B",
+     "text": "Repeat sestamibi"
+    },
+    {
+     "letter": "C",
+     "text": "Repeat intra-op PTH"
+    },
+    {
+     "letter": "D",
+     "text": "Serum phosphate"
+    }
+   ],
+   "answer": "C",
+   "explanation": "PTH is repeated during surgery until it normalizes.",
+   "objective": "ENT · parathyroidectomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "5b",
+   "group": 5,
+   "stem": "Hyperparathyroidism driven by renal failure → Drug:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Propranolol"
+    },
+    {
+     "letter": "B",
+     "text": "Levothyroxine"
+    },
+    {
+     "letter": "C",
+     "text": "Methimazole"
+    },
+    {
+     "letter": "D",
+     "text": "Cinacalcet"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Cinacalcet lowers PTH — used mostly for secondary HPT. Primary (gland itself) → surgery.",
+   "objective": "ENT · parathyroidectomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "6",
+   "group": 6,
+   "stem": "On the ventilator ~2 weeks → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Tracheotomy"
+    },
+    {
+     "letter": "B",
+     "text": "Cricothyrotomy"
+    },
+    {
+     "letter": "C",
+     "text": "Larger endotracheal tube"
+    },
+    {
+     "letter": "D",
+     "text": "Extubation trial"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Indications: prolonged ventilation, obstruction, can't clear secretions, before major H&N surgery, H&N trauma, ETT impossible.",
+   "objective": "ENT · tracheotomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "6a",
+   "group": 6,
+   "stem": "Tracheotomy when anatomy allows → Preferred technique:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Awake fiberoptic"
+    },
+    {
+     "letter": "B",
+     "text": "Percutaneous"
+    },
+    {
+     "letter": "C",
+     "text": "Cricothyrotomy"
+    },
+    {
+     "letter": "D",
+     "text": "Open"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Percutaneous preferred; open if anatomy is difficult. Placed between the 2nd–3rd tracheal rings.",
+   "objective": "ENT · tracheotomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "6b",
+   "group": 6,
+   "stem": "Crepitus over the neck and chest right after trach → Complication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "TE fistula"
+    },
+    {
+     "letter": "B",
+     "text": "Tracheoinnominate fistula"
+    },
+    {
+     "letter": "C",
+     "text": "Tracheal stenosis"
+    },
+    {
+     "letter": "D",
+     "text": "Subcutaneous emphysema"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Early: bleeding, pneumothorax, SQ emphysema, tube misplacement, hematoma.",
+   "objective": "ENT · tracheotomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "6c",
+   "group": 6,
+   "stem": "Trach patient ready for a capping trial → Tube required:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Size 8 tube"
+    },
+    {
+     "letter": "B",
+     "text": "Cuffless tube"
+    },
+    {
+     "letter": "C",
+     "text": "Cuffed tube"
+    },
+    {
+     "letter": "D",
+     "text": "Inflated cuffed tube"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Never cap a cuffed trach. Downsize 8 → 6 → 4, cuffed → cuffless, Passy-Muir, then cap.",
+   "objective": "ENT · tracheotomy",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "7",
+   "group": 7,
+   "stem": "Coughing and aspiration with tube feeds weeks after trach → Complication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "TE fistula"
+    },
+    {
+     "letter": "B",
+     "text": "Tube misplacement"
+    },
+    {
+     "letter": "C",
+     "text": "Tracheoinnominate fistula"
+    },
+    {
+     "letter": "D",
+     "text": "Tracheal stenosis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Tracheoesophageal fistula = aspiration with feeds.",
+   "objective": "ENT · late trach complications",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "7a",
+   "group": 7,
+   "stem": "Massive bleeding from the stoma weeks after trach → Complication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Granulation tissue"
+    },
+    {
+     "letter": "B",
+     "text": "Tracheoinnominate fistula"
+    },
+    {
+     "letter": "C",
+     "text": "Pneumothorax"
+    },
+    {
+     "letter": "D",
+     "text": "TE fistula"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Erosion into the brachiocephalic (innominate) artery — life-threatening bleed.",
+   "objective": "ENT · late trach complications",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "8",
+   "group": 8,
+   "stem": "Child with 5 tonsillitis episodes/yr for 2 years → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Keep counting episodes"
+    },
+    {
+     "letter": "B",
+     "text": "Adenoidectomy alone"
+    },
+    {
+     "letter": "C",
+     "text": "Prophylactic antibiotics"
+    },
+    {
+     "letter": "D",
+     "text": "Tonsillectomy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "7-5-3 rule: ≥7 in 1 yr, ≥5/yr × 2, ≥3/yr × 3.",
+   "objective": "ENT · tonsils and tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "8a",
+   "group": 8,
+   "stem": "Most common indication for tonsillectomy today → Indication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Recurrent tonsillitis"
+    },
+    {
+     "letter": "B",
+     "text": "Sleep-disordered breathing"
+    },
+    {
+     "letter": "C",
+     "text": "Dysphagia"
+    },
+    {
+     "letter": "D",
+     "text": "Peritonsillar abscess"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Today's MC indication is obstructive sleep-disordered breathing.",
+   "objective": "ENT · tonsils and tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "8b",
+   "group": 8,
+   "stem": "Post-tonsillectomy bleed → Peak timing:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "2–3 weeks"
+    },
+    {
+     "letter": "B",
+     "text": "7–10 weeks"
+    },
+    {
+     "letter": "C",
+     "text": "First 24 hours"
+    },
+    {
+     "letter": "D",
+     "text": "7–10 days"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Bleeding peaks at 7–10 days when the eschar sloughs (slide says 'week' — means days).",
+   "objective": "ENT · tonsils and tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "9",
+   "group": 9,
+   "stem": "Adult needing tympanostomy tubes → Most common indication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Chronic otitis externa"
+    },
+    {
+     "letter": "B",
+     "text": "Ear barotrauma"
+    },
+    {
+     "letter": "C",
+     "text": "Recurrent otitis media"
+    },
+    {
+     "letter": "D",
+     "text": "Speech delay"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Adult → barotrauma. Child → recurrent AOM / effusion with hearing loss.",
+   "objective": "ENT · myringotomy tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "9a",
+   "group": 9,
+   "stem": "Child with recurrent AOM and effusion with hearing loss → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Long-term antibiotics"
+    },
+    {
+     "letter": "B",
+     "text": "Tracheotomy"
+    },
+    {
+     "letter": "C",
+     "text": "Tonsillectomy"
+    },
+    {
+     "letter": "D",
+     "text": "Myringotomy tubes"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Recovery ~4 weeks.",
+   "objective": "ENT · myringotomy tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "9b",
+   "group": 9,
+   "stem": "Child with speech delay, normal hearing → Tubes:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Not indicated"
+    },
+    {
+     "letter": "B",
+     "text": "Indicated"
+    },
+    {
+     "letter": "C",
+     "text": "Indicated after age 3"
+    },
+    {
+     "letter": "D",
+     "text": "Indicated if bilateral delay"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Speech delay alone is NOT an indication — it needs concurrent hearing loss.",
+   "objective": "ENT · myringotomy tubes",
+   "section": "ENT Surgery"
+  },
+  {
+   "id": "10",
+   "group": 10,
+   "stem": "Wound bed is well vascularized → Coverage:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Secondary intention only"
+    },
+    {
+     "letter": "B",
+     "text": "Pedicled flap"
+    },
+    {
+     "letter": "C",
+     "text": "Free flap"
+    },
+    {
+     "letter": "D",
+     "text": "Skin graft"
+    }
+   ],
+   "answer": "D",
+   "explanation": "A graft borrows blood from the bed; a flap brings its own.",
+   "objective": "Plastics · graft vs flap",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "10a",
+   "group": 10,
+   "stem": "Exposed bone or tendon in the wound bed → Coverage:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Meshed graft"
+    },
+    {
+     "letter": "B",
+     "text": "Split-thickness graft"
+    },
+    {
+     "letter": "C",
+     "text": "Flap"
+    },
+    {
+     "letter": "D",
+     "text": "Full-thickness graft"
+    }
+   ],
+   "answer": "C",
+   "explanation": "No vascularized bed → a graft can't take → flap.",
+   "objective": "Plastics · graft vs flap",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "10b",
+   "group": 10,
+   "stem": "Defect far from any usable local tissue → Coverage:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Full-thickness graft"
+    },
+    {
+     "letter": "B",
+     "text": "Local rotation flap"
+    },
+    {
+     "letter": "C",
+     "text": "Pedicled flap"
+    },
+    {
+     "letter": "D",
+     "text": "Free flap"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Far/anywhere → free flap with microanastomosis.",
+   "objective": "Plastics · graft vs flap",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "10c",
+   "group": 10,
+   "stem": "First 48 h, graft survives by diffusion from the bed → Phase:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Revascularization"
+    },
+    {
+     "letter": "B",
+     "text": "Imbibition"
+    },
+    {
+     "letter": "C",
+     "text": "Inosculation"
+    },
+    {
+     "letter": "D",
+     "text": "Contraction"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Imbibition (48 h) → inosculation → revascularization.",
+   "objective": "Plastics · graft vs flap",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "11",
+   "group": 11,
+   "stem": "Large burn needing coverage → Graft:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Composite graft"
+    },
+    {
+     "letter": "B",
+     "text": "Split-thickness graft"
+    },
+    {
+     "letter": "C",
+     "text": "Full-thickness graft"
+    },
+    {
+     "letter": "D",
+     "text": "Free flap"
+    }
+   ],
+   "answer": "B",
+   "explanation": "STSG: faster take, better survival, donor heals faster — large areas/burns.",
+   "objective": "Plastics · STSG vs FTSG",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "11a",
+   "group": 11,
+   "stem": "Facial defect where cosmesis and low contraction matter → Graft:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Split-thickness graft"
+    },
+    {
+     "letter": "B",
+     "text": "Full-thickness graft"
+    },
+    {
+     "letter": "C",
+     "text": "Pie-crusted graft"
+    },
+    {
+     "letter": "D",
+     "text": "Meshed split-thickness graft"
+    }
+   ],
+   "answer": "B",
+   "explanation": "FTSG = epidermis + all dermis: less contraction, better match → face.",
+   "objective": "Plastics · STSG vs FTSG",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "11b",
+   "group": 11,
+   "stem": "More dermis in the graft → Effect on contraction:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Faster contraction"
+    },
+    {
+     "letter": "B",
+     "text": "More contraction"
+    },
+    {
+     "letter": "C",
+     "text": "Less contraction"
+    },
+    {
+     "letter": "D",
+     "text": "No change"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Rule: more dermis = less contraction.",
+   "objective": "Plastics · STSG vs FTSG",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "11c",
+   "group": 11,
+   "stem": "Donor site must be closed primarily → Graft:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Full-thickness graft"
+    },
+    {
+     "letter": "B",
+     "text": "Meshed split-thickness graft"
+    },
+    {
+     "letter": "C",
+     "text": "Pie-crusted split graft"
+    },
+    {
+     "letter": "D",
+     "text": "Split-thickness graft"
+    }
+   ],
+   "answer": "A",
+   "explanation": "FTSG donor heals slowly and needs primary closure.",
+   "objective": "Plastics · STSG vs FTSG",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "12",
+   "group": 12,
+   "stem": "Most common reason a skin graft fails → Cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Donor-site infection"
+    },
+    {
+     "letter": "B",
+     "text": "Seroma or hematoma under it"
+    },
+    {
+     "letter": "C",
+     "text": "Bolster left too long"
+    },
+    {
+     "letter": "D",
+     "text": "Graft cut too thick"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Fluid lifts the graft off its bed.",
+   "objective": "Plastics · graft and flap failure",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "12a",
+   "group": 12,
+   "stem": "Graft pie-crusted or meshed in the OR → Purpose:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Reduce contraction"
+    },
+    {
+     "letter": "B",
+     "text": "Speed donor healing"
+    },
+    {
+     "letter": "C",
+     "text": "Prevent seroma beneath it"
+    },
+    {
+     "letter": "D",
+     "text": "Improve cosmesis"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Pie-crust/mesh lets fluid escape.",
+   "objective": "Plastics · graft and flap failure",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "12b",
+   "group": 12,
+   "stem": "Flap blue and congested, brisk refill, dark blood on pin-prick → Failure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Infection"
+    },
+    {
+     "letter": "B",
+     "text": "Seroma"
+    },
+    {
+     "letter": "C",
+     "text": "Venous"
+    },
+    {
+     "letter": "D",
+     "text": "Arterial"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Venous congestion (often too tight). Arterial = pale, no refill.",
+   "objective": "Plastics · graft and flap failure",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "12c",
+   "group": 12,
+   "stem": "Flap pale with no capillary refill → Failure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Venous"
+    },
+    {
+     "letter": "B",
+     "text": "Seroma"
+    },
+    {
+     "letter": "C",
+     "text": "Hematoma"
+    },
+    {
+     "letter": "D",
+     "text": "Arterial"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Arterial inflow failure.",
+   "objective": "Plastics · graft and flap failure",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "12d",
+   "group": 12,
+   "stem": "Total free-flap failure → Usual cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Donor-site hematoma"
+    },
+    {
+     "letter": "B",
+     "text": "Microanastomotic thrombosis"
+    },
+    {
+     "letter": "C",
+     "text": "Wound infection"
+    },
+    {
+     "letter": "D",
+     "text": "Seroma"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Flap checks: color, cap refill, pin-prick bleeding, Doppler, fluorescein.",
+   "objective": "Plastics · graft and flap failure",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "13",
+   "group": 13,
+   "stem": "Smoker with high BMI wants autologous reconstruction → Flap:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Pedicled TRAM"
+    },
+    {
+     "letter": "B",
+     "text": "Free TRAM"
+    },
+    {
+     "letter": "C",
+     "text": "Latissimus dorsi"
+    },
+    {
+     "letter": "D",
+     "text": "Tissue expander"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Free TRAM (inferior epigastric) for smokers and ↑ BMI.",
+   "objective": "Plastics · breast reconstruction choice",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "13a",
+   "group": 13,
+   "stem": "Wants to keep rectus strength, lower hernia risk → Flap:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Pedicled TRAM"
+    },
+    {
+     "letter": "B",
+     "text": "Latissimus dorsi"
+    },
+    {
+     "letter": "C",
+     "text": "DIEP"
+    },
+    {
+     "letter": "D",
+     "text": "Free TRAM"
+    }
+   ],
+   "answer": "C",
+   "explanation": "DIEP takes only the deep inferior epigastric perforators — rectus spared.",
+   "objective": "Plastics · breast reconstruction choice",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "13b",
+   "group": 13,
+   "stem": "Radiation before mastectomy, thin abdomen → Flap:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Pedicled TRAM"
+    },
+    {
+     "letter": "B",
+     "text": "Latissimus dorsi"
+    },
+    {
+     "letter": "C",
+     "text": "DIEP"
+    },
+    {
+     "letter": "D",
+     "text": "Free TRAM"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Latissimus: prior radiation, no implant wanted, thin abdomen, salvage.",
+   "objective": "Plastics · breast reconstruction choice",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "13c",
+   "group": 13,
+   "stem": "Planning a future pregnancy → Avoid:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Latissimus dorsi"
+    },
+    {
+     "letter": "B",
+     "text": "Tissue expander"
+    },
+    {
+     "letter": "C",
+     "text": "Pedicled TRAM"
+    },
+    {
+     "letter": "D",
+     "text": "Implant"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Pedicled TRAM takes the rectus — not for someone planning pregnancy.",
+   "objective": "Plastics · breast reconstruction choice",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "14",
+   "group": 14,
+   "stem": "Pedicled TRAM → Blood supply:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Superior epigastric"
+    },
+    {
+     "letter": "B",
+     "text": "Thoracodorsal"
+    },
+    {
+     "letter": "C",
+     "text": "Inferior epigastric"
+    },
+    {
+     "letter": "D",
+     "text": "Internal mammary"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Pedicled TRAM = superior epigastric; free TRAM = inferior epigastric.",
+   "objective": "Plastics · flap vessels and expanders",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "14a",
+   "group": 14,
+   "stem": "Latissimus dorsi flap → Blood supply:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Inferior epigastric"
+    },
+    {
+     "letter": "B",
+     "text": "Superior epigastric"
+    },
+    {
+     "letter": "C",
+     "text": "Internal mammary"
+    },
+    {
+     "letter": "D",
+     "text": "Thoracodorsal"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Thoracodorsal (subscapular branch); also a recipient vessel for free TRAM.",
+   "objective": "Plastics · flap vessels and expanders",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "14b",
+   "group": 14,
+   "stem": "Latissimus flap gives little volume → Usually paired with:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "DIEP flap"
+    },
+    {
+     "letter": "B",
+     "text": "Free TRAM"
+    },
+    {
+     "letter": "C",
+     "text": "Tissue expander or implant"
+    },
+    {
+     "letter": "D",
+     "text": "Fat grafting"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Latissimus is usually combined with a TE/implant.",
+   "objective": "Plastics · flap vessels and expanders",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "14c",
+   "group": 14,
+   "stem": "Implant placed right after mastectomy (usually avoided) → Risk:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "BIA-ALCL"
+    },
+    {
+     "letter": "B",
+     "text": "Skin necrosis"
+    },
+    {
+     "letter": "C",
+     "text": "Seroma"
+    },
+    {
+     "letter": "D",
+     "text": "Capsular contracture"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Mastectomy skin lost its blood supply → pressure → necrosis; use a tissue expander.",
+   "objective": "Plastics · flap vessels and expanders",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "15",
+   "group": 15,
+   "stem": "Sudden unilateral breast swelling, JP output suddenly ↑ and bloody → Complication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cellulitis"
+    },
+    {
+     "letter": "B",
+     "text": "Seroma"
+    },
+    {
+     "letter": "C",
+     "text": "Capsular contracture"
+    },
+    {
+     "letter": "D",
+     "text": "Hematoma"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Hematoma → stop the bleeding.",
+   "objective": "Plastics · implant complications",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "15a",
+   "group": 15,
+   "stem": "Extensive cellulitis with fever around a tissue expander → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Oral antibiotics as outpatient"
+    },
+    {
+     "letter": "B",
+     "text": "IV antibiotics, keep the TE"
+    },
+    {
+     "letter": "C",
+     "text": "Admit, IV antibiotics, remove TE"
+    },
+    {
+     "letter": "D",
+     "text": "US-guided aspiration only"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Extensive + fever → admit, IV vancomycin/Zosyn, remove the expander.",
+   "objective": "Plastics · implant complications",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "15b",
+   "group": 15,
+   "stem": "Mild redness around a tissue expander, afebrile → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Oral antibiotics"
+    },
+    {
+     "letter": "B",
+     "text": "IV vancomycin"
+    },
+    {
+     "letter": "C",
+     "text": "Observation only"
+    },
+    {
+     "letter": "D",
+     "text": "Remove the expander"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Mild, no systemic signs → oral antibiotics.",
+   "objective": "Plastics · implant complications",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "15c",
+   "group": 15,
+   "stem": "Prior radiation raises the risk of → Implant complication:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hematoma"
+    },
+    {
+     "letter": "B",
+     "text": "Capsular contracture"
+    },
+    {
+     "letter": "C",
+     "text": "Implant rupture"
+    },
+    {
+     "letter": "D",
+     "text": "BIA-ALCL"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Radiation ↑ capsular contracture risk.",
+   "objective": "Plastics · implant complications",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "16",
+   "group": 16,
+   "stem": "Textured implant with a late seroma → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Capsular contracture"
+    },
+    {
+     "letter": "B",
+     "text": "BIA-ALCL"
+    },
+    {
+     "letter": "C",
+     "text": "Implant rupture"
+    },
+    {
+     "letter": "D",
+     "text": "Hematoma"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Breast implant–associated anaplastic large cell lymphoma.",
+   "objective": "Plastics · BIA-ALCL",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "16a",
+   "group": 16,
+   "stem": "Suspected BIA-ALCL → First step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Explant and capsulectomy"
+    },
+    {
+     "letter": "B",
+     "text": "US-guided aspiration for CD30"
+    },
+    {
+     "letter": "C",
+     "text": "PET/CT"
+    },
+    {
+     "letter": "D",
+     "text": "Diagnostic mammogram"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Aspirate → CD30 → explant + capsulectomy ± chemo.",
+   "objective": "Plastics · BIA-ALCL",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "17",
+   "group": 17,
+   "stem": "Blepharoplasty covered by insurance → Requirement:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Bilateral involvement"
+    },
+    {
+     "letter": "B",
+     "text": "Visual field defect"
+    },
+    {
+     "letter": "C",
+     "text": "Age over 60"
+    },
+    {
+     "letter": "D",
+     "text": "Failed filler trial"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Insurance is the tell: blepharoplasty for a visual field defect.",
+   "objective": "Plastics · aesthetic procedures",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "17a",
+   "group": 17,
+   "stem": "Reduction mammoplasty covered by insurance → Requirement:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Ptosis alone"
+    },
+    {
+     "letter": "B",
+     "text": "Asymmetry"
+    },
+    {
+     "letter": "C",
+     "text": "Back or neck pain"
+    },
+    {
+     "letter": "D",
+     "text": "Cup size over D"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Hypertrophy + ptosis; nipple kept alive on a pedicle.",
+   "objective": "Plastics · aesthetic procedures",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "17b",
+   "group": 17,
+   "stem": "Augmentation mammoplasty → Most common implant pocket:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Subpectoral"
+    },
+    {
+     "letter": "B",
+     "text": "Subfascial"
+    },
+    {
+     "letter": "C",
+     "text": "Subglandular"
+    },
+    {
+     "letter": "D",
+     "text": "Subcutaneous"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Subpectoral = less contracture; silicone > saline; inframammary fold incision.",
+   "objective": "Plastics · aesthetic procedures",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "18",
+   "group": 18,
+   "stem": "Metallic taste + tinnitus after large-volume local → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Epinephrine reaction"
+    },
+    {
+     "letter": "B",
+     "text": "LAST"
+    },
+    {
+     "letter": "C",
+     "text": "Anaphylaxis"
+    },
+    {
+     "letter": "D",
+     "text": "Vasovagal reaction"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Local anesthetic systemic toxicity.",
+   "objective": "Plastics · local anesthesia",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "18a",
+   "group": 18,
+   "stem": "Local anesthetic systemic toxicity → Rescue:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Lipid emulsion"
+    },
+    {
+     "letter": "B",
+     "text": "Dantrolene"
+    },
+    {
+     "letter": "C",
+     "text": "Naloxone"
+    },
+    {
+     "letter": "D",
+     "text": "Flumazenil"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Lipid emulsion is the LAST rescue.",
+   "objective": "Plastics · local anesthesia",
+   "section": "Plastic & Reconstructive"
+  },
+  {
+   "id": "19",
+   "group": 19,
+   "stem": "Almost every arterial diagnosis → Medical backbone:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Clopidogrel alone"
+    },
+    {
+     "letter": "B",
+     "text": "Warfarin + statin"
+    },
+    {
+     "letter": "C",
+     "text": "Aspirin + high-intensity statin"
+    },
+    {
+     "letter": "D",
+     "text": "Cilostazol alone"
+    }
+   ],
+   "answer": "C",
+   "explanation": "ASA 81 + high-intensity statin + quit smoking + BP/DM/lipid control.",
+   "objective": "Vascular · medical backbone",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "19a",
+   "group": 19,
+   "stem": "Severe, symptomatic, or stented arterial disease → Add:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cilostazol"
+    },
+    {
+     "letter": "B",
+     "text": "Heparin"
+    },
+    {
+     "letter": "C",
+     "text": "Clopidogrel"
+    },
+    {
+     "letter": "D",
+     "text": "Warfarin"
+    }
+   ],
+   "answer": "C",
+   "explanation": "DAPT when severe, symptomatic, or stented.",
+   "objective": "Vascular · medical backbone",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "19b",
+   "group": 19,
+   "stem": "Claudication → Drug added to walking + backbone:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Warfarin"
+    },
+    {
+     "letter": "B",
+     "text": "Cilostazol"
+    },
+    {
+     "letter": "C",
+     "text": "Rivaroxaban"
+    },
+    {
+     "letter": "D",
+     "text": "Clopidogrel"
+    }
+   ],
+   "answer": "B",
+   "explanation": "PAD adds a walking program + cilostazol.",
+   "objective": "Vascular · medical backbone",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "20",
+   "group": 20,
+   "stem": "Calf cramping with walking, relieved by rest → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Claudication"
+    },
+    {
+     "letter": "B",
+     "text": "Venous insufficiency"
+    },
+    {
+     "letter": "C",
+     "text": "Acute limb ischemia"
+    },
+    {
+     "letter": "D",
+     "text": "Rest pain"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Calf/thigh/buttock cramp with walking, relieved by rest.",
+   "objective": "Vascular · PAD spectrum",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "20a",
+   "group": 20,
+   "stem": "Claudication → First-line treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Walking program"
+    },
+    {
+     "letter": "B",
+     "text": "Angioplasty"
+    },
+    {
+     "letter": "C",
+     "text": "Bypass surgery"
+    },
+    {
+     "letter": "D",
+     "text": "Compression stockings"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Walking + quit smoking + ASA/statin ± cilostazol; intervene only if lifestyle-limiting despite exercise.",
+   "objective": "Vascular · PAD spectrum",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "20b",
+   "group": 20,
+   "stem": "Night foot pain, worse elevated, better dangling → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Claudication"
+    },
+    {
+     "letter": "B",
+     "text": "DVT"
+    },
+    {
+     "letter": "C",
+     "text": "Rest pain (CLTI)"
+    },
+    {
+     "letter": "D",
+     "text": "Lymphedema"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Relieved by rest = claudication; relieved by dangling = rest pain.",
+   "objective": "Vascular · PAD spectrum",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "20c",
+   "group": 20,
+   "stem": "Rest pain with a nonhealing toe ulcer → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Observation"
+    },
+    {
+     "letter": "B",
+     "text": "Compression"
+    },
+    {
+     "letter": "C",
+     "text": "Revascularize"
+    },
+    {
+     "letter": "D",
+     "text": "Walking program"
+    }
+   ],
+   "answer": "C",
+   "explanation": "CLTI → revascularize.",
+   "objective": "Vascular · PAD spectrum",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "21",
+   "group": 21,
+   "stem": "Diabetic with ABI 1.4 → Interpretation:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Borderline PAD"
+    },
+    {
+     "letter": "B",
+     "text": "Normal"
+    },
+    {
+     "letter": "C",
+     "text": "Falsely high, noncompressible"
+    },
+    {
+     "letter": "D",
+     "text": "Severe PAD"
+    }
+   ],
+   "answer": "C",
+   "explanation": "ABI ≥1.3 = calcified (DM/CKD) → use waveforms/duplex.",
+   "objective": "Vascular · ABI and conduits",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "21a",
+   "group": 21,
+   "stem": "ABI 0.45 → Severity:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Mild"
+    },
+    {
+     "letter": "B",
+     "text": "Moderate"
+    },
+    {
+     "letter": "C",
+     "text": "Severe"
+    },
+    {
+     "letter": "D",
+     "text": "Borderline"
+    }
+   ],
+   "answer": "C",
+   "explanation": "<0.5 = severe, impending gangrene.",
+   "objective": "Vascular · ABI and conduits",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "21b",
+   "group": 21,
+   "stem": "Planning a leg bypass → Best conduit:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cadaver vein"
+    },
+    {
+     "letter": "B",
+     "text": "Bovine graft"
+    },
+    {
+     "letter": "C",
+     "text": "Patient's own vein"
+    },
+    {
+     "letter": "D",
+     "text": "Prosthetic graft"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Own vein > prosthetic > cadaver; vein mapping before bypass.",
+   "objective": "Vascular · ABI and conduits",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "22",
+   "group": 22,
+   "stem": "83-y/o, CKD IV, dementia, ABI 0.45, no wound → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Medical management"
+    },
+    {
+     "letter": "B",
+     "text": "Bypass"
+    },
+    {
+     "letter": "C",
+     "text": "Endovascular stent"
+    },
+    {
+     "letter": "D",
+     "text": "Amputation"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Treat the patient, not the number.",
+   "objective": "Vascular · limb threat",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "22a",
+   "group": 22,
+   "stem": "Sudden painful, pale, cold leg in a patient with Afib → First step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Start aspirin"
+    },
+    {
+     "letter": "B",
+     "text": "Walking program"
+    },
+    {
+     "letter": "C",
+     "text": "Compression stockings"
+    },
+    {
+     "letter": "D",
+     "text": "Heparin drip"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Acute limb ischemia → heparin drip + emergent revascularization.",
+   "objective": "Vascular · limb threat",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "22b",
+   "group": 22,
+   "stem": "Gas gangrene, osteomyelitis, extensive tissue loss → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Wound vac"
+    },
+    {
+     "letter": "B",
+     "text": "Endovascular stent"
+    },
+    {
+     "letter": "C",
+     "text": "Bypass"
+    },
+    {
+     "letter": "D",
+     "text": "Amputation"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Nonsalvageable → BKA/AKA at a level where viable tissue allows a flap.",
+   "objective": "Vascular · limb threat",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "23",
+   "group": 23,
+   "stem": "Asymptomatic 4.2 cm AAA → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "EVAR"
+    },
+    {
+     "letter": "B",
+     "text": "CTA every month"
+    },
+    {
+     "letter": "C",
+     "text": "Ultrasound surveillance"
+    },
+    {
+     "letter": "D",
+     "text": "Open repair"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Below threshold → surveil with US.",
+   "objective": "Vascular · AAA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "23a",
+   "group": 23,
+   "stem": "AAA 5.8 cm in a man → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Annual ultrasound"
+    },
+    {
+     "letter": "B",
+     "text": "Beta-blocker only"
+    },
+    {
+     "letter": "C",
+     "text": "Repeat CT in 6 months"
+    },
+    {
+     "letter": "D",
+     "text": "Elective repair"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Repair threshold >5.5 cm men / >5.0 cm women.",
+   "objective": "Vascular · AAA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "23b",
+   "group": 23,
+   "stem": "AAA repair threshold in a woman → Size:",
+   "options": [
+    {
+     "letter": "A",
+     "text": ">6.0 cm"
+    },
+    {
+     "letter": "B",
+     "text": ">5.0 cm"
+    },
+    {
+     "letter": "C",
+     "text": ">4.5 cm"
+    },
+    {
+     "letter": "D",
+     "text": ">5.5 cm"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Women rupture smaller: >5.0 cm.",
+   "objective": "Vascular · AAA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "23c",
+   "group": 23,
+   "stem": "AAA growing 1 cm in a year with new pain → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Beta-blocker only"
+    },
+    {
+     "letter": "B",
+     "text": "Continue surveillance"
+    },
+    {
+     "letter": "C",
+     "text": "Recheck in 6 months"
+    },
+    {
+     "letter": "D",
+     "text": "Repair"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Rapid growth (6 mm/6 mo or 1 cm/yr) or symptoms → repair regardless of size.",
+   "objective": "Vascular · AAA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "24",
+   "group": 24,
+   "stem": "Frail patient, many prior abdominal surgeries → Approach:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Surveillance only"
+    },
+    {
+     "letter": "B",
+     "text": "Open repair"
+    },
+    {
+     "letter": "C",
+     "text": "EVAR"
+    },
+    {
+     "letter": "D",
+     "text": "Hybrid repair"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Frail/adhesions → endo.",
+   "objective": "Vascular · open vs endovascular",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "24a",
+   "group": 24,
+   "stem": "Healthy patient who won't come back for follow-up → Approach:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Surveillance only"
+    },
+    {
+     "letter": "B",
+     "text": "EVAR"
+    },
+    {
+     "letter": "C",
+     "text": "Open repair"
+    },
+    {
+     "letter": "D",
+     "text": "TEVAR"
+    }
+   ],
+   "answer": "C",
+   "explanation": "EVAR needs lifelong CTA surveillance for endoleaks.",
+   "objective": "Vascular · open vs endovascular",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "24b",
+   "group": 24,
+   "stem": "EVAR in a CKD patient → Main concern:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Higher endoleak rate"
+    },
+    {
+     "letter": "B",
+     "text": "Spinal cord ischemia"
+    },
+    {
+     "letter": "C",
+     "text": "Contrast pushing CKD to ESRD"
+    },
+    {
+     "letter": "D",
+     "text": "Graft infection"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Contrast can tip CKD → ESRD; think twice about endo.",
+   "objective": "Vascular · open vs endovascular",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "25",
+   "group": 25,
+   "stem": "After EVAR, sac still filling from lumbar/IMA backflow → Endoleak:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Type IV"
+    },
+    {
+     "letter": "B",
+     "text": "Type I"
+    },
+    {
+     "letter": "C",
+     "text": "Type III"
+    },
+    {
+     "letter": "D",
+     "text": "Type II"
+    }
+   ],
+   "answer": "D",
+   "explanation": "I attachment · II branch backflow · III fabric tear · IV porosity · V endotension.",
+   "objective": "Vascular · repair complications",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "25a",
+   "group": 25,
+   "stem": "Paraplegia after TEVAR → Cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Spinal cord ischemia"
+    },
+    {
+     "letter": "B",
+     "text": "Endoleak"
+    },
+    {
+     "letter": "C",
+     "text": "Bowel ischemia"
+    },
+    {
+     "letter": "D",
+     "text": "Hyperperfusion"
+    }
+   ],
+   "answer": "A",
+   "explanation": "TEVAR covers the spinal arteries.",
+   "objective": "Vascular · repair complications",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "26",
+   "group": 26,
+   "stem": "Tearing chest pain to the back, hypertensive, cocaine use → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "STEMI"
+    },
+    {
+     "letter": "B",
+     "text": "Ruptured AAA"
+    },
+    {
+     "letter": "C",
+     "text": "Pulmonary embolism"
+    },
+    {
+     "letter": "D",
+     "text": "Aortic dissection"
+    }
+   ],
+   "answer": "D",
+   "explanation": "HTN in 80–90%; cocaine, Marfan.",
+   "objective": "Vascular · aortic dissection",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "26a",
+   "group": 26,
+   "stem": "Aortic dissection → First drug:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "IV labetalol or esmolol"
+    },
+    {
+     "letter": "B",
+     "text": "Alteplase"
+    },
+    {
+     "letter": "C",
+     "text": "Nitroprusside alone"
+    },
+    {
+     "letter": "D",
+     "text": "Heparin drip"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Beta-blocker FIRST, ± nitroprusside after.",
+   "objective": "Vascular · aortic dissection",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "26b",
+   "group": 26,
+   "stem": "Dissection involving the ascending aorta → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Anti-impulse meds only"
+    },
+    {
+     "letter": "B",
+     "text": "Serial CTA"
+    },
+    {
+     "letter": "C",
+     "text": "TEVAR"
+    },
+    {
+     "letter": "D",
+     "text": "Emergent cardiac surgery"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Type A → OR.",
+   "objective": "Vascular · aortic dissection",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "26c",
+   "group": 26,
+   "stem": "Uncomplicated descending (type B) dissection → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Emergent open repair"
+    },
+    {
+     "letter": "B",
+     "text": "Cardiac surgery"
+    },
+    {
+     "letter": "C",
+     "text": "Anti-impulse medical therapy"
+    },
+    {
+     "letter": "D",
+     "text": "TEVAR"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Type B → medical 90%; TEVAR for malperfusion, rupture, refractory pain.",
+   "objective": "Vascular · aortic dissection",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "27",
+   "group": 27,
+   "stem": "Transient monocular vision loss → Source:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Carotid"
+    },
+    {
+     "letter": "B",
+     "text": "Subclavian steal"
+    },
+    {
+     "letter": "C",
+     "text": "Migraine"
+    },
+    {
+     "letter": "D",
+     "text": "Vertebrobasilar"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Amaurosis fugax, lateralizing weakness/numbness, aphasia, facial droop = carotid.",
+   "objective": "Vascular · carotid vs vertebrobasilar",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "27a",
+   "group": 27,
+   "stem": "Ataxia, diplopia, dysarthria, vertigo → Territory:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Middle cerebral"
+    },
+    {
+     "letter": "B",
+     "text": "Vertebrobasilar"
+    },
+    {
+     "letter": "C",
+     "text": "Carotid"
+    },
+    {
+     "letter": "D",
+     "text": "Subclavian"
+    }
+   ],
+   "answer": "B",
+   "explanation": "VBI; mostly medical management.",
+   "objective": "Vascular · carotid vs vertebrobasilar",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "27b",
+   "group": 27,
+   "stem": "NOT a carotid symptom → Symptom:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Aphasia"
+    },
+    {
+     "letter": "B",
+     "text": "Facial droop"
+    },
+    {
+     "letter": "C",
+     "text": "Bilateral blurred vision"
+    },
+    {
+     "letter": "D",
+     "text": "Amaurosis fugax"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Headache, bilateral blurry vision, tinnitus, dizziness are not carotid symptoms.",
+   "objective": "Vascular · carotid vs vertebrobasilar",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "27c",
+   "group": 27,
+   "stem": "Carotid stenosis → Most reliable first test:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "CTA neck"
+    },
+    {
+     "letter": "B",
+     "text": "MRA neck"
+    },
+    {
+     "letter": "C",
+     "text": "Catheter angiography"
+    },
+    {
+     "letter": "D",
+     "text": "Carotid duplex"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Duplex is more reliable; CTA overestimates.",
+   "objective": "Vascular · carotid vs vertebrobasilar",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "28",
+   "group": 28,
+   "stem": "Asymptomatic 75% carotid stenosis → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Revascularization"
+    },
+    {
+     "letter": "B",
+     "text": "ASA + statin only"
+    },
+    {
+     "letter": "C",
+     "text": "Repeat duplex in 1 year"
+    },
+    {
+     "letter": "D",
+     "text": "Warfarin"
+    }
+   ],
+   "answer": "A",
+   "explanation": ">70% → operate even without symptoms.",
+   "objective": "Vascular · carotid decisions",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "28a",
+   "group": 28,
+   "stem": "Asymptomatic 60% carotid stenosis → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Endarterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Warfarin"
+    },
+    {
+     "letter": "C",
+     "text": "Carotid stent"
+    },
+    {
+     "letter": "D",
+     "text": "Aspirin + high-intensity statin"
+    }
+   ],
+   "answer": "D",
+   "explanation": "50–69% operates only with symptoms or a CVA from that side.",
+   "objective": "Vascular · carotid decisions",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "28b",
+   "group": 28,
+   "stem": "100% occluded carotid → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Medical management"
+    },
+    {
+     "letter": "B",
+     "text": "TCAR"
+    },
+    {
+     "letter": "C",
+     "text": "Endarterectomy"
+    },
+    {
+     "letter": "D",
+     "text": "Transfemoral stent"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Nothing left to protect. Also not for frail, dementia, >~90.",
+   "objective": "Vascular · carotid decisions",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "28c",
+   "group": 28,
+   "stem": "Prior neck radiation, high carotid lesion → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Medical only"
+    },
+    {
+     "letter": "B",
+     "text": "Open bypass"
+    },
+    {
+     "letter": "C",
+     "text": "TCAR"
+    },
+    {
+     "letter": "D",
+     "text": "Endarterectomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Distal lesion, prior radiation, or neck scar → TCAR/tfCAS.",
+   "objective": "Vascular · carotid decisions",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "28d",
+   "group": 28,
+   "stem": "Carotid repair needed, CABG coming soon → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Medical only"
+    },
+    {
+     "letter": "B",
+     "text": "TCAR"
+    },
+    {
+     "letter": "C",
+     "text": "Transfemoral stent"
+    },
+    {
+     "letter": "D",
+     "text": "Endarterectomy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "CEA needs only ASA + statin; stents need DAPT ≥6 mo.",
+   "objective": "Vascular · carotid decisions",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "29",
+   "group": 29,
+   "stem": "Headache + seizure 5 days after CEA, uncontrolled HTN → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hyperperfusion syndrome"
+    },
+    {
+     "letter": "B",
+     "text": "Embolic stroke"
+    },
+    {
+     "letter": "C",
+     "text": "Baroreceptor dysfunction"
+    },
+    {
+     "letter": "D",
+     "text": "Neck hematoma"
+    }
+   ],
+   "answer": "A",
+   "explanation": "3–7 days; BP control + STAT CT head.",
+   "objective": "Vascular · after CEA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "29a",
+   "group": 29,
+   "stem": "Wild BP swings after CEA → Cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Baroreceptor dysfunction"
+    },
+    {
+     "letter": "B",
+     "text": "Hyperperfusion syndrome"
+    },
+    {
+     "letter": "C",
+     "text": "Neck hematoma"
+    },
+    {
+     "letter": "D",
+     "text": "Hypoglossal injury"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Vagal/baroreceptor → ICU, IV pressors/antihypertensives.",
+   "objective": "Vascular · after CEA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "29b",
+   "group": 29,
+   "stem": "Tongue deviates after CEA → Nerve:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Marginal mandibular"
+    },
+    {
+     "letter": "B",
+     "text": "Vagus"
+    },
+    {
+     "letter": "C",
+     "text": "Hypoglossal"
+    },
+    {
+     "letter": "D",
+     "text": "Greater auricular"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Deviates toward the injured side.",
+   "objective": "Vascular · after CEA",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "30",
+   "group": 30,
+   "stem": "Arm claudication, arm BP 15 mmHg lower, dizzy with arm use → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Subclavian steal"
+    },
+    {
+     "letter": "B",
+     "text": "Vertebrobasilar insufficiency"
+    },
+    {
+     "letter": "C",
+     "text": "Thoracic outlet syndrome"
+    },
+    {
+     "letter": "D",
+     "text": "Carotid stenosis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Lesion proximal to the vertebral origin.",
+   "objective": "Vascular · subclavian",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "31",
+   "group": 31,
+   "stem": "Unilateral painful swollen calf after surgery → Imaging:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Lymphoscintigraphy"
+    },
+    {
+     "letter": "B",
+     "text": "Venous duplex"
+    },
+    {
+     "letter": "C",
+     "text": "Arterial duplex"
+    },
+    {
+     "letter": "D",
+     "text": "CT venogram"
+    }
+   ],
+   "answer": "B",
+   "explanation": "D-dimer + venous duplex; CT venogram if iliac/IVC.",
+   "objective": "Vascular · the swollen leg",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "31a",
+   "group": 31,
+   "stem": "'Pigskin' arm after mastectomy with node dissection, no change with elevation → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cellulitis"
+    },
+    {
+     "letter": "B",
+     "text": "Lymphedema"
+    },
+    {
+     "letter": "C",
+     "text": "Lipedema"
+    },
+    {
+     "letter": "D",
+     "text": "DVT"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Secondary lymphedema → compression, lymphatic pumps, skin care.",
+   "objective": "Vascular · the swollen leg",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "31b",
+   "group": 31,
+   "stem": "LEFT leg swelling, iliac vein compressed by R iliac artery → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Superficial thrombophlebitis"
+    },
+    {
+     "letter": "B",
+     "text": "May-Thurner syndrome"
+    },
+    {
+     "letter": "C",
+     "text": "Phlegmasia cerulea dolens"
+    },
+    {
+     "letter": "D",
+     "text": "Lipedema"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Left iliac vein squeezed against the spine.",
+   "objective": "Vascular · the swollen leg",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "32",
+   "group": 32,
+   "stem": "Massive blue leg swelling, threatened venous gangrene → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Oral DOAC alone"
+    },
+    {
+     "letter": "B",
+     "text": "Emergent thrombectomy/thrombolysis"
+    },
+    {
+     "letter": "C",
+     "text": "Elevation only"
+    },
+    {
+     "letter": "D",
+     "text": "Compression stockings"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Phlegmasia cerulea dolens.",
+   "objective": "Vascular · venous emergencies and SVT",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "32a",
+   "group": 32,
+   "stem": "Tender superficial cord at an old IV site → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Catheter thrombectomy"
+    },
+    {
+     "letter": "B",
+     "text": "IV antibiotics"
+    },
+    {
+     "letter": "C",
+     "text": "Full anticoagulation"
+    },
+    {
+     "letter": "D",
+     "text": "Warm compresses + NSAIDs"
+    }
+   ],
+   "answer": "D",
+   "explanation": "SVT: warm compresses, compression, NSAIDs.",
+   "objective": "Vascular · venous emergencies and SVT",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "33",
+   "group": 33,
+   "stem": "First provoked DVT → Anticoagulation duration:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "3–6 months"
+    },
+    {
+     "letter": "B",
+     "text": "6 weeks"
+    },
+    {
+     "letter": "C",
+     "text": "Indefinite"
+    },
+    {
+     "letter": "D",
+     "text": "6–12 months"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Provoked / low-risk first event = 3–6 mo.",
+   "objective": "Vascular · DVT treatment",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "33a",
+   "group": 33,
+   "stem": "Recurrent unprovoked DVT → Anticoagulation duration:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "12 months"
+    },
+    {
+     "letter": "B",
+     "text": "3 months"
+    },
+    {
+     "letter": "C",
+     "text": "Indefinite"
+    },
+    {
+     "letter": "D",
+     "text": "6 months"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Unprovoked (esp. recurrent) or life-threatening VTE → indefinite.",
+   "objective": "Vascular · DVT treatment",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "34",
+   "group": 34,
+   "stem": "Symptomatic varicose veins with GSV reflux → First step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Endovenous ablation"
+    },
+    {
+     "letter": "B",
+     "text": "Sclerotherapy"
+    },
+    {
+     "letter": "C",
+     "text": "Vein stripping"
+    },
+    {
+     "letter": "D",
+     "text": "3-month compression trial"
+    }
+   ],
+   "answer": "D",
+   "explanation": "20–30 mmHg compression, elevation, exercise, weight loss first.",
+   "objective": "Vascular · varicose veins",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "34a",
+   "group": 34,
+   "stem": "The one varicose-vein finding that forces surgery → Finding:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Ankle swelling"
+    },
+    {
+     "letter": "B",
+     "text": "Leg heaviness"
+    },
+    {
+     "letter": "C",
+     "text": "Cosmetic concern"
+    },
+    {
+     "letter": "D",
+     "text": "Nonhealing venous stasis ulcer"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Varicose veins will not kill you.",
+   "objective": "Vascular · varicose veins",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "35",
+   "group": 35,
+   "stem": "Gold-standard hemodialysis access → Access:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Tunneled catheter"
+    },
+    {
+     "letter": "B",
+     "text": "PD catheter"
+    },
+    {
+     "letter": "C",
+     "text": "AV fistula"
+    },
+    {
+     "letter": "D",
+     "text": "AV graft"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Better patency, less infection; matures 6–8 wk.",
+   "objective": "Vascular · dialysis access",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "35a",
+   "group": 35,
+   "stem": "Needs HD in 2 weeks, arm veins too small → Access:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "AV fistula"
+    },
+    {
+     "letter": "B",
+     "text": "Peritoneal dialysis"
+    },
+    {
+     "letter": "C",
+     "text": "Vein transposition"
+    },
+    {
+     "letter": "D",
+     "text": "AV graft"
+    }
+   ],
+   "answer": "D",
+   "explanation": "AVG usable at 2 weeks; vein size doesn't matter.",
+   "objective": "Vascular · dialysis access",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "35b",
+   "group": 35,
+   "stem": "Infected AV graft → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Antibiotics alone"
+    },
+    {
+     "letter": "B",
+     "text": "Remove the graft"
+    },
+    {
+     "letter": "C",
+     "text": "Fistulagram"
+    },
+    {
+     "letter": "D",
+     "text": "Observation"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Synthetic material gets removed when infected.",
+   "objective": "Vascular · dialysis access",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "35c",
+   "group": 35,
+   "stem": "Infected AV fistula → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Antibiotics"
+    },
+    {
+     "letter": "B",
+     "text": "Remove the fistula"
+    },
+    {
+     "letter": "C",
+     "text": "New graft"
+    },
+    {
+     "letter": "D",
+     "text": "Ligate the fistula"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Native AVF → antibiotics often enough.",
+   "objective": "Vascular · dialysis access",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "36",
+   "group": 36,
+   "stem": "Prolonged bleeding after decannulation, poor flow → Problem:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Steal syndrome"
+    },
+    {
+     "letter": "B",
+     "text": "Stenosis"
+    },
+    {
+     "letter": "C",
+     "text": "Infection"
+    },
+    {
+     "letter": "D",
+     "text": "Thrombosis"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Fistulagram + angioplasty/stent.",
+   "objective": "Vascular · access problems",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "36a",
+   "group": 36,
+   "stem": "No thrill or bruit over the fistula → Problem:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Aneurysm"
+    },
+    {
+     "letter": "B",
+     "text": "Thrombosis"
+    },
+    {
+     "letter": "C",
+     "text": "Stenosis"
+    },
+    {
+     "letter": "D",
+     "text": "Steal syndrome"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Fistulagram + thrombectomy; may need new access.",
+   "objective": "Vascular · access problems",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "36b",
+   "group": 36,
+   "stem": "Cold, numb, painful hand after access creation → Problem:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Steal syndrome"
+    },
+    {
+     "letter": "B",
+     "text": "Thrombosis"
+    },
+    {
+     "letter": "C",
+     "text": "Carpal tunnel"
+    },
+    {
+     "letter": "D",
+     "text": "Stenosis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Revise or ligate.",
+   "objective": "Vascular · access problems",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "37",
+   "group": 37,
+   "stem": "Pain out of proportion to exam in a patient with Afib → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Acute mesenteric ischemia"
+    },
+    {
+     "letter": "B",
+     "text": "Chronic mesenteric ischemia"
+    },
+    {
+     "letter": "C",
+     "text": "Diverticulitis"
+    },
+    {
+     "letter": "D",
+     "text": "Pancreatitis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "CTA A/P + lactate → emergent revasc or ex-lap.",
+   "objective": "Vascular · other arterial beds",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "37a",
+   "group": 37,
+   "stem": "Postprandial pain, weight loss, fear of food → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Chronic mesenteric ischemia"
+    },
+    {
+     "letter": "B",
+     "text": "Gastroparesis"
+    },
+    {
+     "letter": "C",
+     "text": "Acute mesenteric ischemia"
+    },
+    {
+     "letter": "D",
+     "text": "Peptic ulcer disease"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Symptomatic + >70% → stent.",
+   "objective": "Vascular · other arterial beds",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "37b",
+   "group": 37,
+   "stem": "Resistant HTN on 4 drugs + abdominal bruit → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Pheochromocytoma"
+    },
+    {
+     "letter": "B",
+     "text": "Renal artery stenosis"
+    },
+    {
+     "letter": "C",
+     "text": "Primary aldosteronism"
+    },
+    {
+     "letter": "D",
+     "text": "Coarctation"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Renal US → stent if >60%.",
+   "objective": "Vascular · other arterial beds",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "37c",
+   "group": 37,
+   "stem": "Pulsatile groin mass after a cardiac cath → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Amputation"
+    },
+    {
+     "letter": "B",
+     "text": "Observation"
+    },
+    {
+     "letter": "C",
+     "text": "Thrombin injection"
+    },
+    {
+     "letter": "D",
+     "text": "Compression only"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Pseudoaneurysm with a neck → thrombin injection; else covered stent or open.",
+   "objective": "Vascular · other arterial beds",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "38",
+   "group": 38,
+   "stem": "Only cure for ESRD → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Renal transplant"
+    },
+    {
+     "letter": "B",
+     "text": "Cinacalcet"
+    },
+    {
+     "letter": "C",
+     "text": "Hemodialysis"
+    },
+    {
+     "letter": "D",
+     "text": "Peritoneal dialysis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Kidney sewn to the iliac vessels.",
+   "objective": "Vascular · renal transplant",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "38a",
+   "group": 38,
+   "stem": "Transplant immunosuppressant with tremor, ↑K, nephrotoxicity → Class:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Mycophenolate"
+    },
+    {
+     "letter": "B",
+     "text": "Sirolimus"
+    },
+    {
+     "letter": "C",
+     "text": "Corticosteroid"
+    },
+    {
+     "letter": "D",
+     "text": "Calcineurin inhibitor"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Tacrolimus/cyclosporine.",
+   "objective": "Vascular · renal transplant",
+   "section": "Vascular Surgery"
+  },
+  {
+   "id": "39",
+   "group": 39,
+   "stem": "Postmenopausal bleeding → First test:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Transvaginal ultrasound"
+    },
+    {
+     "letter": "B",
+     "text": "Hysteroscopy"
+    },
+    {
+     "letter": "C",
+     "text": "D&C"
+    },
+    {
+     "letter": "D",
+     "text": "CT pelvis"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Any amount is abnormal; 90% of endometrial cancers bleed.",
+   "objective": "WH · postmenopausal bleeding",
+   "section": "Women's Health"
+  },
+  {
+   "id": "39a",
+   "group": 39,
+   "stem": "Thickened endometrial stripe → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Repeat TVUS in 3 months"
+    },
+    {
+     "letter": "B",
+     "text": "D&C"
+    },
+    {
+     "letter": "C",
+     "text": "Office endometrial biopsy"
+    },
+    {
+     "letter": "D",
+     "text": "Hysterectomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "EMB is the first tissue sample.",
+   "objective": "WH · postmenopausal bleeding",
+   "section": "Women's Health"
+  },
+  {
+   "id": "39b",
+   "group": 39,
+   "stem": "Endometrial biopsy insufficient or not feasible → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "CT abdomen/pelvis"
+    },
+    {
+     "letter": "B",
+     "text": "Repeat office biopsy"
+    },
+    {
+     "letter": "C",
+     "text": "D&C ± hysteroscopy"
+    },
+    {
+     "letter": "D",
+     "text": "Hysterectomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Least-invasive sample first, then escalate.",
+   "objective": "WH · postmenopausal bleeding",
+   "section": "Women's Health"
+  },
+  {
+   "id": "39c",
+   "group": 39,
+   "stem": "Biggest risk factor for endometrial hyperplasia/Type I cancer → Factor:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Smoking"
+    },
+    {
+     "letter": "B",
+     "text": "HPV infection"
+    },
+    {
+     "letter": "C",
+     "text": "Multiparity"
+    },
+    {
+     "letter": "D",
+     "text": "Obesity"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Excess estrogen; lecture case: 52-y/o obese diabetic.",
+   "objective": "WH · postmenopausal bleeding",
+   "section": "Women's Health"
+  },
+  {
+   "id": "40",
+   "group": 40,
+   "stem": "Most common gynecologic cancer in the U.S. → Cancer:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Ovarian"
+    },
+    {
+     "letter": "B",
+     "text": "Vulvar"
+    },
+    {
+     "letter": "C",
+     "text": "Cervical"
+    },
+    {
+     "letter": "D",
+     "text": "Endometrial"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Type I = estrogen/obesity; Type II = aggressive, older, TP53.",
+   "objective": "WH · endometrial vs cervical cancer",
+   "section": "Women's Health"
+  },
+  {
+   "id": "40a",
+   "group": 40,
+   "stem": "Endometrial cancer staging → Operation:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Supracervical hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Open radical hysterectomy"
+    },
+    {
+     "letter": "C",
+     "text": "Chemoradiation alone"
+    },
+    {
+     "letter": "D",
+     "text": "MIS total hysterectomy + BSO"
+    }
+   ],
+   "answer": "D",
+   "explanation": "TH-BSO + pelvic/para-aortic nodes; minimally invasive preferred.",
+   "objective": "WH · endometrial vs cervical cancer",
+   "section": "Women's Health"
+  },
+  {
+   "id": "40b",
+   "group": 40,
+   "stem": "Early-stage cervical cancer → Operation:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Laparoscopic radical hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Supracervical hysterectomy"
+    },
+    {
+     "letter": "C",
+     "text": "Open radical hysterectomy"
+    },
+    {
+     "letter": "D",
+     "text": "MIS hysterectomy + BSO"
+    }
+   ],
+   "answer": "C",
+   "explanation": "LACC: MIS had worse disease-free and overall survival → open.",
+   "objective": "WH · endometrial vs cervical cancer",
+   "section": "Women's Health"
+  },
+  {
+   "id": "40c",
+   "group": 40,
+   "stem": "Locally advanced cervical cancer → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Cone biopsy"
+    },
+    {
+     "letter": "B",
+     "text": "Simple hysterectomy"
+    },
+    {
+     "letter": "C",
+     "text": "Chemoradiation"
+    },
+    {
+     "letter": "D",
+     "text": "Radical hysterectomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Advanced → chemoradiation, not surgery.",
+   "objective": "WH · endometrial vs cervical cancer",
+   "section": "Women's Health"
+  },
+  {
+   "id": "40d",
+   "group": 40,
+   "stem": "Low-risk cervical cancer ≤2 cm → Surgery allowed:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Radical trachelectomy"
+    },
+    {
+     "letter": "B",
+     "text": "No surgery"
+    },
+    {
+     "letter": "C",
+     "text": "Cone biopsy alone"
+    },
+    {
+     "letter": "D",
+     "text": "Simple hysterectomy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "SHAPE trial.",
+   "objective": "WH · endometrial vs cervical cancer",
+   "section": "Women's Health"
+  },
+  {
+   "id": "41",
+   "group": 41,
+   "stem": "Abnormal Pap or high-risk HPV → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Repeat Pap in 3 years"
+    },
+    {
+     "letter": "C",
+     "text": "Cone biopsy"
+    },
+    {
+     "letter": "D",
+     "text": "Colposcopy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Pap/HPV → colposcopy → biopsy → cone → stage.",
+   "objective": "WH · abnormal Pap",
+   "section": "Women's Health"
+  },
+  {
+   "id": "41a",
+   "group": 41,
+   "stem": "Atypical vessels on colposcopy → Lesion grade:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "CIN 1"
+    },
+    {
+     "letter": "B",
+     "text": "CIN 3"
+    },
+    {
+     "letter": "C",
+     "text": "Normal"
+    },
+    {
+     "letter": "D",
+     "text": "CIN 2"
+    }
+   ],
+   "answer": "B",
+   "explanation": "CIN 1 = map-like border; CIN 3 = atypical vessels.",
+   "objective": "WH · abnormal Pap",
+   "section": "Women's Health"
+  },
+  {
+   "id": "42",
+   "group": 42,
+   "stem": "Uterus removed, cervix left → Type:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Supracervical"
+    },
+    {
+     "letter": "B",
+     "text": "Transvaginal"
+    },
+    {
+     "letter": "C",
+     "text": "Radical"
+    },
+    {
+     "letter": "D",
+     "text": "Total"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Subtotal/supracervical/partial — benign disease.",
+   "objective": "WH · hysterectomy menu",
+   "section": "Women's Health"
+  },
+  {
+   "id": "42a",
+   "group": 42,
+   "stem": "Uterus + cervix + parametria + upper vagina → Type:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "TH-BSO"
+    },
+    {
+     "letter": "B",
+     "text": "Radical"
+    },
+    {
+     "letter": "C",
+     "text": "Supracervical"
+    },
+    {
+     "letter": "D",
+     "text": "Total"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Radical = early cervical cancer (lecture notes say '+ BSO').",
+   "objective": "WH · hysterectomy menu",
+   "section": "Women's Health"
+  },
+  {
+   "id": "42b",
+   "group": 42,
+   "stem": "Most common female pelvic tumor → Tumor:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Endometrioma"
+    },
+    {
+     "letter": "B",
+     "text": "Fibroids"
+    },
+    {
+     "letter": "C",
+     "text": "Adenomyosis"
+    },
+    {
+     "letter": "D",
+     "text": "Ovarian cyst"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Leiomyoma — a total hysterectomy indication.",
+   "objective": "WH · hysterectomy menu",
+   "section": "Women's Health"
+  },
+  {
+   "id": "42c",
+   "group": 42,
+   "stem": "Hysterectomy for benign disease, ACOG 2026 → Also remove:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Both fallopian tubes"
+    },
+    {
+     "letter": "B",
+     "text": "Pelvic nodes"
+    },
+    {
+     "letter": "C",
+     "text": "Appendix"
+    },
+    {
+     "letter": "D",
+     "text": "Both ovaries"
+    }
+   ],
+   "answer": "A",
+   "explanation": "~80% of high-grade serous cancers start in the fimbriae. Ovaries are a separate decision.",
+   "objective": "WH · hysterectomy menu",
+   "section": "Women's Health"
+  },
+  {
+   "id": "43",
+   "group": 43,
+   "stem": "Amenorrhea + cramping + vaginal bleeding → Workup:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Diagnostic laparoscopy"
+    },
+    {
+     "letter": "B",
+     "text": "Serum progesterone alone"
+    },
+    {
+     "letter": "C",
+     "text": "β-hCG + transvaginal US"
+    },
+    {
+     "letter": "D",
+     "text": "CT abdomen/pelvis"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Serial β-hCG + TVUS.",
+   "objective": "WH · ectopic pregnancy",
+   "section": "Women's Health"
+  },
+  {
+   "id": "43a",
+   "group": 43,
+   "stem": "Stable ectopic, β-hCG 3,200, 2 cm mass, no cardiac activity → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Laparoscopic salpingectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Methotrexate"
+    },
+    {
+     "letter": "C",
+     "text": "Laparotomy"
+    },
+    {
+     "letter": "D",
+     "text": "Expectant management"
+    }
+   ],
+   "answer": "B",
+   "explanation": "MTX if stable, β-hCG <5,000, <3 cm, no cardiac activity, reliable.",
+   "objective": "WH · ectopic pregnancy",
+   "section": "Women's Health"
+  },
+  {
+   "id": "43b",
+   "group": 43,
+   "stem": "Stable ectopic with fetal cardiac activity → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Methotrexate"
+    },
+    {
+     "letter": "B",
+     "text": "Expectant management"
+    },
+    {
+     "letter": "C",
+     "text": "Laparoscopic surgery"
+    },
+    {
+     "letter": "D",
+     "text": "Laparotomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Fails MTX criteria → laparoscopic salpingostomy/salpingectomy.",
+   "objective": "WH · ectopic pregnancy",
+   "section": "Women's Health"
+  },
+  {
+   "id": "43c",
+   "group": 43,
+   "stem": "Ruptured ectopic, hypotensive → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Laparotomy"
+    },
+    {
+     "letter": "B",
+     "text": "Methotrexate"
+    },
+    {
+     "letter": "C",
+     "text": "Serial β-hCG"
+    },
+    {
+     "letter": "D",
+     "text": "Laparoscopic salpingostomy"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Unstable/ruptured → laparotomy.",
+   "objective": "WH · ectopic pregnancy",
+   "section": "Women's Health"
+  },
+  {
+   "id": "44",
+   "group": 44,
+   "stem": "Breastfeeding mother with a small stable ectopic → Methotrexate:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Absolute contraindication"
+    },
+    {
+     "letter": "B",
+     "text": "Give a reduced dose"
+    },
+    {
+     "letter": "C",
+     "text": "Safe to give"
+    },
+    {
+     "letter": "D",
+     "text": "Relative contraindication"
+    }
+   ],
+   "answer": "A",
+   "explanation": "MTX absolute CIs: IUP, breastfeeding, rupture/instability, renal/hepatic/marrow dysfunction, active pulmonary or peptic ulcer disease.",
+   "objective": "WH · ectopic decisions",
+   "section": "Women's Health"
+  },
+  {
+   "id": "44a",
+   "group": 44,
+   "stem": "Wants future fertility, tube salvageable → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Salpingostomy"
+    },
+    {
+     "letter": "C",
+     "text": "Oophorectomy"
+    },
+    {
+     "letter": "D",
+     "text": "Salpingectomy"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Salpingostomy keeps the tube (small risk of retained tissue); salpingectomy for a badly damaged tube.",
+   "objective": "WH · ectopic decisions",
+   "section": "Women's Health"
+  },
+  {
+   "id": "44b",
+   "group": 44,
+   "stem": "Ectopic surgery, need hemostasis → Drug:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Methotrexate"
+    },
+    {
+     "letter": "B",
+     "text": "Oxytocin"
+    },
+    {
+     "letter": "C",
+     "text": "Vasopressin"
+    },
+    {
+     "letter": "D",
+     "text": "Tranexamic acid"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Ectopics are very vascular.",
+   "objective": "WH · ectopic decisions",
+   "section": "Women's Health"
+  },
+  {
+   "id": "45",
+   "group": 45,
+   "stem": "Endometriosis pain → First-line:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Oophorectomy"
+    },
+    {
+     "letter": "C",
+     "text": "Laparoscopic excision"
+    },
+    {
+     "letter": "D",
+     "text": "Hormonal therapy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "e.g. relugolix combination; surgery for refractory pain/infertility.",
+   "objective": "WH · endometriosis and fibroids",
+   "section": "Women's Health"
+  },
+  {
+   "id": "45a",
+   "group": 45,
+   "stem": "Refractory endometriosis pain with infertility → Surgery:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Total hysterectomy + BSO"
+    },
+    {
+     "letter": "B",
+     "text": "Laparotomy"
+    },
+    {
+     "letter": "C",
+     "text": "D&C"
+    },
+    {
+     "letter": "D",
+     "text": "Laparoscopic excision/ablation"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Keep normal ovaries if no genetic risk; hysterectomy once childbearing is done.",
+   "objective": "WH · endometriosis and fibroids",
+   "section": "Women's Health"
+  },
+  {
+   "id": "46",
+   "group": 46,
+   "stem": "Symptomatic, bothersome prolapse → First-line:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Vaginal hysterectomy"
+    },
+    {
+     "letter": "B",
+     "text": "Sacrocolpopexy"
+    },
+    {
+     "letter": "C",
+     "text": "Colpocleisis"
+    },
+    {
+     "letter": "D",
+     "text": "Pessary + pelvic floor training"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Asymptomatic → no surgery.",
+   "objective": "WH · pelvic organ prolapse",
+   "section": "Women's Health"
+  },
+  {
+   "id": "46a",
+   "group": 46,
+   "stem": "Cystocele failing conservative care → Repair:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Sacrocolpopexy"
+    },
+    {
+     "letter": "B",
+     "text": "Colpocleisis"
+    },
+    {
+     "letter": "C",
+     "text": "Posterior colporrhaphy"
+    },
+    {
+     "letter": "D",
+     "text": "Anterior colporrhaphy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Rectocele → posterior colporrhaphy.",
+   "objective": "WH · pelvic organ prolapse",
+   "section": "Women's Health"
+  },
+  {
+   "id": "46b",
+   "group": 46,
+   "stem": "Elderly woman with prolapse, not sexually active → Procedure:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Colpocleisis"
+    },
+    {
+     "letter": "B",
+     "text": "Sacrocolpopexy"
+    },
+    {
+     "letter": "C",
+     "text": "Anterior colporrhaphy"
+    },
+    {
+     "letter": "D",
+     "text": "Pessary removal"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Obliterative procedure.",
+   "objective": "WH · pelvic organ prolapse",
+   "section": "Women's Health"
+  },
+  {
+   "id": "47",
+   "group": 47,
+   "stem": "Watery vaginal leakage weeks after hysterectomy → Diagnosis:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Vaginal cuff dehiscence"
+    },
+    {
+     "letter": "B",
+     "text": "Stress incontinence"
+    },
+    {
+     "letter": "C",
+     "text": "GU fistula"
+    },
+    {
+     "letter": "D",
+     "text": "Bacterial vaginosis"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Missed urinary injury; ureter at risk near the uterine artery / IP ligament.",
+   "objective": "WH · intra-op complications",
+   "section": "Women's Health"
+  },
+  {
+   "id": "47a",
+   "group": 47,
+   "stem": "Peritonitis on POD 3–5 after laparoscopic cautery → Cause:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Pelvic hematoma"
+    },
+    {
+     "letter": "B",
+     "text": "Wound infection"
+    },
+    {
+     "letter": "C",
+     "text": "Ureteral injury"
+    },
+    {
+     "letter": "D",
+     "text": "Thermal bowel injury"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Thermal injury presents late.",
+   "objective": "WH · intra-op complications",
+   "section": "Women's Health"
+  },
+  {
+   "id": "47b",
+   "group": 47,
+   "stem": "Bleeding from a lateral laparoscopic port → Vessel:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Inferior epigastric"
+    },
+    {
+     "letter": "B",
+     "text": "Superior epigastric"
+    },
+    {
+     "letter": "C",
+     "text": "Uterine artery"
+    },
+    {
+     "letter": "D",
+     "text": "Internal iliac"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Pressure, Foley balloon tamponade, cautery, suture.",
+   "objective": "WH · intra-op complications",
+   "section": "Women's Health"
+  },
+  {
+   "id": "47c",
+   "group": 47,
+   "stem": "Bowel serosal abrasion only → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Primary repair"
+    },
+    {
+     "letter": "B",
+     "text": "Diverting ostomy"
+    },
+    {
+     "letter": "C",
+     "text": "Bowel resection"
+    },
+    {
+     "letter": "D",
+     "text": "No repair"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Into muscularis ± mucosa → repair.",
+   "objective": "WH · intra-op complications",
+   "section": "Women's Health"
+  },
+  {
+   "id": "48",
+   "group": 48,
+   "stem": "Pelvic hemorrhage not controlled by pressure → Next step:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Bilateral internal iliac ligation"
+    },
+    {
+     "letter": "B",
+     "text": "Uterine artery embolization"
+    },
+    {
+     "letter": "C",
+     "text": "Packing and close"
+    },
+    {
+     "letter": "D",
+     "text": "Massive transfusion only"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Pressure → tell the team → internal iliac ligation; uncontrolled → remove uterus/adnexa.",
+   "objective": "WH · hemorrhage and fever",
+   "section": "Women's Health"
+  },
+  {
+   "id": "48a",
+   "group": 48,
+   "stem": "Fever on POD 5 → Most likely source:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Wound"
+    },
+    {
+     "letter": "B",
+     "text": "Atelectasis"
+    },
+    {
+     "letter": "C",
+     "text": "Urinary tract"
+    },
+    {
+     "letter": "D",
+     "text": "DVT"
+    }
+   ],
+   "answer": "A",
+   "explanation": "5 W's: wind 1–2 · water ≥3 · wound ≥5 · walking 7–10 · wonder drugs.",
+   "objective": "WH · hemorrhage and fever",
+   "section": "Women's Health"
+  },
+  {
+   "id": "48b",
+   "group": 48,
+   "stem": "Right shoulder pain the day after laparoscopy → Interpretation:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Bowel perforation"
+    },
+    {
+     "letter": "B",
+     "text": "Subphrenic abscess"
+    },
+    {
+     "letter": "C",
+     "text": "Pulmonary embolism"
+    },
+    {
+     "letter": "D",
+     "text": "Expected after laparoscopy"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Bloating + right shoulder pain for 24–48 h is expected.",
+   "objective": "WH · hemorrhage and fever",
+   "section": "Women's Health"
+  },
+  {
+   "id": "49",
+   "group": 49,
+   "stem": "Before any D&C → Required test:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "STI screen"
+    },
+    {
+     "letter": "B",
+     "text": "Pelvic ultrasound"
+    },
+    {
+     "letter": "C",
+     "text": "Pap smear"
+    },
+    {
+     "letter": "D",
+     "text": "Pregnancy test"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Routine STI screen is NOT needed.",
+   "objective": "WH · procedures and adnexa",
+   "section": "Women's Health"
+  },
+  {
+   "id": "49a",
+   "group": 49,
+   "stem": "Torsed ovary looks blue-black → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Detorse and conserve"
+    },
+    {
+     "letter": "B",
+     "text": "Oophorectomy"
+    },
+    {
+     "letter": "C",
+     "text": "Observe in OR"
+    },
+    {
+     "letter": "D",
+     "text": "Salpingo-oophorectomy"
+    }
+   ],
+   "answer": "A",
+   "explanation": "Color doesn't predict viability.",
+   "objective": "WH · procedures and adnexa",
+   "section": "Women's Health"
+  },
+  {
+   "id": "49b",
+   "group": 49,
+   "stem": "Premenopausal simple cyst 3 cm, asymptomatic → Management:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Laparoscopic cystectomy"
+    },
+    {
+     "letter": "B",
+     "text": "CA-125 and CT"
+    },
+    {
+     "letter": "C",
+     "text": "Expectant management"
+    },
+    {
+     "letter": "D",
+     "text": "Oophorectomy"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Surgery if >5 cm, symptomatic, persistent, suspicious.",
+   "objective": "WH · procedures and adnexa",
+   "section": "Women's Health"
+  },
+  {
+   "id": "49c",
+   "group": 49,
+   "stem": "Bartholin gland abscess → Treatment:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Needle aspiration"
+    },
+    {
+     "letter": "B",
+     "text": "Excision of the gland"
+    },
+    {
+     "letter": "C",
+     "text": "Oral antibiotics alone"
+    },
+    {
+     "letter": "D",
+     "text": "I&D + Word catheter"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Biopsy if >40.",
+   "objective": "WH · procedures and adnexa",
+   "section": "Women's Health"
+  },
+  {
+   "id": "50",
+   "group": 50,
+   "stem": "CA-125 + ultrasound screening for ovarian cancer → Effect:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Reduces mortality"
+    },
+    {
+     "letter": "B",
+     "text": "Recommended annually"
+    },
+    {
+     "letter": "C",
+     "text": "Recommended after 50"
+    },
+    {
+     "letter": "D",
+     "text": "Does not reduce mortality"
+    }
+   ],
+   "answer": "D",
+   "explanation": "Refer to gyn-onc; staging or cytoreduction.",
+   "objective": "WH · ovarian cancer and cesarean",
+   "section": "Women's Health"
+  },
+  {
+   "id": "50a",
+   "group": 50,
+   "stem": "Ovarian cancer with BRCA/HRD → Drug class:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Aromatase inhibitors"
+    },
+    {
+     "letter": "B",
+     "text": "PARP inhibitors"
+    },
+    {
+     "letter": "C",
+     "text": "Tyrosine kinase inhibitors"
+    },
+    {
+     "letter": "D",
+     "text": "GnRH agonists"
+    }
+   ],
+   "answer": "B",
+   "explanation": "Germline + somatic testing for all.",
+   "objective": "WH · ovarian cancer and cesarean",
+   "section": "Women's Health"
+  },
+  {
+   "id": "50b",
+   "group": 50,
+   "stem": "Cesarean prophylaxis → Antibiotic:",
+   "options": [
+    {
+     "letter": "A",
+     "text": "Vancomycin"
+    },
+    {
+     "letter": "B",
+     "text": "Ceftriaxone"
+    },
+    {
+     "letter": "C",
+     "text": "Cefazolin"
+    },
+    {
+     "letter": "D",
+     "text": "Clindamycin"
+    }
+   ],
+   "answer": "C",
+   "explanation": "Within 60 min of incision (+ azithromycin if in labor).",
+   "objective": "WH · ovarian cancer and cesarean",
+   "section": "Women's Health"
+  }
+ ]
+};
+
+// ---- Per-attempt shuffle (added for this exam) -------------------------------
+// Reshuffles on every page load: answer options are randomized within each
+// question, and the pages are put in a random order. Questions inside a stack
+// keep their built order, because each one sets up the next.
+(function shuffleExam() {
+  function shuffled(arr) {                       // Fisher-Yates, non-mutating
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  // A set of purely numeric choices (ages, cutoffs, thresholds) reads better in
+  // its natural order, so leave those alone.
+  var NUMERIC = /^\s*[<>≥≤~]?\s*\d/;
+  function isNumericSet(opts) {
+    return opts.length > 1 && opts.every(function (o) { return NUMERIC.test(o.text); });
+  }
+
+  var LETTERS = "ABCDEFGH";
+  EXAM_DATA.questions.forEach(function (q) {
+    if (!q.options || q.options.length < 2) return;
+    if (isNumericSet(q.options)) return;
+    var correctText = (q.options.find(function (o) { return o.letter === q.answer; }) || {}).text;
+    var order = shuffled(q.options);
+    q.options = order.map(function (o, i) { return { letter: LETTERS[i], text: o.text }; });
+    var match = q.options.find(function (o) { return o.text === correctText; });
+    if (match) q.answer = match.letter;          // re-point the key at its new letter
+  });
+
+  // Shuffle the pages, keeping each stack's questions together and in order.
+  var order = [], bucket = {};
+  EXAM_DATA.questions.forEach(function (q) {
+    if (!bucket[q.group]) { bucket[q.group] = []; order.push(q.group); }
+    bucket[q.group].push(q);
+  });
+  var out = [];
+  shuffled(order).forEach(function (g) { out = out.concat(bucket[g]); });
+  EXAM_DATA.questions = out;
+})();
+// -----------------------------------------------------------------------------
+
+
+(function () {
+  const questions = EXAM_DATA.questions;
+  const byId = {};
+  questions.forEach(q => { byId[q.id] = q; });
+
+  // Build ordered groups (page = one group: parent + follow-ups)
+  const groupOrder = [];
+  const groupMap = {};
+  questions.forEach(q => {
+    if (!groupMap[q.group]) { groupMap[q.group] = []; groupOrder.push(q.group); }
+    groupMap[q.group].push(q);
+  });
+  const groups = groupOrder.map(g => groupMap[g]);
+
+  // In-memory state only (no localStorage — not supported in this environment)
+  const answers = {};        // question id -> chosen letter
+  const flagged = {};        // question id -> true, set by the learner at any point (never affects score)
+  let mode = 'exam';         // 'exam' | 'results' | 'review' | 'missed'
+  let pageList = groups.map((_, i) => i);  // indices into groups for current mode
+  let page = 0;
+  let lastGrade = null;      // {correct, graded, total, partial, sections}
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  document.title = EXAM_DATA.title || 'Interactive Exam';
+  $('exam-title').textContent = EXAM_DATA.title || 'Interactive Exam';
+
+  function answeredCount() { return Object.keys(answers).length; }
+
+  function renderProgress() {
+    const done = answeredCount();
+    $('progress-meta').textContent =
+      mode === 'exam'
+        ? 'Page ' + (page + 1) + ' of ' + pageList.length + ' · ' + done + '/' + questions.length + ' answered'
+        : (mode === 'review' ? 'Reviewing · page ' + (page + 1) + ' of ' + pageList.length : '');
+    $('progress-fill').style.width = (questions.length ? (done / questions.length) * 100 : 0) + '%';
+  }
+
+  function feedbackHtml(q, chosen) {
+    const good = chosen === q.answer;
+    const correctOpt = q.options.find(o => o.letter === q.answer);
+    let html = '<div class="feedback ' + (good ? 'good' : 'bad') + '">';
+    html += '<div class="verdict">' + (good ? '✓ Correct' : '✗ Incorrect — correct answer: ' +
+      esc(q.answer) + (correctOpt ? '. ' + esc(correctOpt.text) : '')) + '</div>';
+    if (q.explanation) html += '<div>' + esc(q.explanation) + '</div>';
+    if (q.objective) html += '<div class="obj">' + esc(q.objective) + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // Lab values as a table. q.labs is [{test, result, range}]. If the stem contains
+  // the marker [[LABS]] the table goes there (so the vignette can continue after
+  // the labs); otherwise it follows the stem.
+  function labsHtml(q) {
+    if (!q.labs || !q.labs.length) return '';
+    const hasRange = q.labs.some(l => l.range);
+    let html = '<table class="labs"><thead><tr><th>Test</th><th>Result</th>' +
+      (hasRange ? '<th>Reference Range</th>' : '') + '</tr></thead><tbody>';
+    q.labs.forEach(l => {
+      html += '<tr><td>' + esc(l.test) + '</td><td class="res">' + esc(l.result) + '</td>' +
+        (hasRange ? '<td class="ref">' + (l.range ? '(' + esc(String(l.range).replace(/^\(|\)$/g, '')) + ')' : '') + '</td>' : '') + '</tr>';
+    });
+    return html + '</tbody></table>';
+  }
+
+  function stemHtml(q) {
+    const stem = String(q.stem == null ? '' : q.stem);
+    const table = labsHtml(q);
+    if (table && stem.indexOf('[[LABS]]') !== -1) {
+      const parts = stem.split('[[LABS]]');
+      return '<div class="stem">' + esc(parts[0].replace(/\s+$/, '')) + '</div>' + table +
+        (parts[1] && parts[1].trim() ? '<div class="stem">' + esc(parts[1].replace(/^\s+/, '')) + '</div>' : '');
+    }
+    return '<div class="stem">' + esc(stem.replace('[[LABS]]', '')) + '</div>' + table;
+  }
+
+  function questionHtml(q) {
+    const chosen = answers[q.id];
+    const answered = chosen !== undefined;
+    let html = '<div class="qcard" data-qid="' + esc(q.id) + '">';
+    html += '<span class="qnum">Question ' + esc(q.id) + '</span>';
+    html += stemHtml(q);
+    if (q.image) html += '<img class="qimg" src="' + q.image + '" alt="Question exhibit">';
+    q.options.forEach(o => {
+      let cls = 'opt';
+      if (answered) {
+        if (o.letter === q.answer) cls += ' correct';
+        else if (o.letter === chosen) cls += ' incorrect';
+        else cls += ' dim';
+      }
+      html += '<button class="' + cls + '" data-letter="' + esc(o.letter) + '"' + (answered ? ' disabled' : '') + '>' +
+        '<span class="letter">' + esc(o.letter) + '.</span><span>' + esc(o.text) + '</span></button>';
+    });
+    if (answered) html += feedbackHtml(q, chosen);
+    html += flagHtml(q);
+    html += '</div>';
+    return html;
+  }
+
+  // Flagging: available on every question in every mode, right or wrong, answered or
+  // not. A flagged question joins the missed list and the copy-out, so a question that
+  // was guessed correctly (or not understood) can still be carried into the next round
+  // of study. Flagging never changes the score — it is a bookmark, not a second answer.
+  function flagHtml(q) {
+    const on = !!flagged[q.id];
+    return '<div class="flagrow"><button class="flagbtn' + (on ? ' on' : '') + '" data-flag="' +
+      esc(q.id) + '">⚑ ' + (on ? 'Flagged' : 'Flag for review') + '</button></div>';
+  }
+
+  function bindFlags() {
+    $('main').querySelectorAll('[data-flag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-flag');
+        if (flagged[id]) delete flagged[id]; else flagged[id] = true;
+        if (mode === 'missed') {                 // toggle in place; the list is rebuilt on re-entry
+          btn.classList.toggle('on', !!flagged[id]);
+          btn.textContent = '⚑ ' + (flagged[id] ? 'Flagged' : 'Flag for review');
+          return;
+        }
+        renderPage(true);
+      });
+    });
+  }
+
+  function renderPage(preserveScroll) {
+    const savedY = window.scrollY;
+    const group = groups[pageList[page]];
+
+    // Progressive reveal: during the exam a follow-up appears only once the
+    // question before it has been answered. A stack releases information in
+    // order — showing 1B's options while 1 is unanswered gives away 1.
+    // Review and results modes show the whole stack at once.
+    let shown = group.length;
+    if (mode === 'exam') {
+      shown = 1;
+      while (shown < group.length && answers[group[shown - 1].id] !== undefined) shown++;
+    }
+    const visible = group.slice(0, shown);
+
+    // Tiered sizing: more questions on the page -> tighter text, less scrolling
+    const tier = visible.length >= 4 ? ' c4' : (visible.length === 3 ? ' c3' : (visible.length === 2 ? ' c2' : ''));
+    let html = '<div class="group' + tier + '">';
+    html += questionHtml(visible[0]);
+    if (visible.length > 1) {
+      html += '<div class="followups">';
+      for (let i = 1; i < visible.length; i++) html += questionHtml(visible[i]);
+      html += '</div>';
+    }
+    if (mode === 'exam' && shown < group.length) {
+      const left = group.length - shown;
+      html += '<div class="pending">' + left + ' more question' + (left === 1 ? '' : 's') +
+        ' in this case — answer above to continue</div>';
+    }
+    html += '</div>';
+    $('main').innerHTML = html;
+
+    // Wire option clicks
+    $('main').querySelectorAll('.qcard').forEach(card => {
+      const qid = card.getAttribute('data-qid');
+      card.querySelectorAll('.opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (mode !== 'exam' || answers[qid] !== undefined) return;
+          answers[qid] = btn.getAttribute('data-letter');
+          renderPage(true); // keep scroll position so the user stays at the question they just answered
+        });
+      });
+    });
+    bindFlags();
+
+    renderProgress();
+    renderNav();
+    if (preserveScroll) window.scrollTo(0, savedY);
+    else window.scrollTo(0, 0);
+  }
+
+  function renderNav() {
+    const last = page >= pageList.length - 1;
+    $('btn-back').disabled = page === 0;
+    $('btn-next').textContent = mode === 'review' && last ? 'Back to results' : 'Next →';
+    $('btn-next').disabled = mode === 'exam' && last;
+    $('btn-grade').classList.toggle('hidden', mode !== 'exam');
+    $('btn-submit').classList.toggle('hidden', mode !== 'exam' || !last);
+    $('btn-grade').disabled = answeredCount() === 0;
+  }
+
+  function computeGrade(partial) {
+    const graded = partial ? questions.filter(q => answers[q.id] !== undefined) : questions;
+    let correct = 0;
+    const sections = {};
+    graded.forEach(q => {
+      const sec = q.section || 'All questions';
+      if (!sections[sec]) sections[sec] = { correct: 0, total: 0 };
+      sections[sec].total++;
+      if (answers[q.id] === q.answer) { correct++; sections[sec].correct++; }
+    });
+    return { correct, graded: graded.length, total: questions.length, partial, sections };
+  }
+
+  function missedQuestions() {                 // answered wrong, or flagged by the learner
+    return questions.filter(q => flagged[q.id] ||
+      (answers[q.id] !== undefined && answers[q.id] !== q.answer));
+  }
+
+  function showResults(partial) {
+    lastGrade = computeGrade(partial);
+    mode = 'results';
+    const r = lastGrade;
+    const pct = r.graded ? Math.round((r.correct / r.graded) * 1000) / 10 : 0;
+
+    const secEntries = Object.keys(r.sections).map(name => ({
+      name,
+      pct: r.sections[name].total ? r.sections[name].correct / r.sections[name].total : 0,
+      correct: r.sections[name].correct,
+      total: r.sections[name].total
+    })).sort((a, b) => b.pct - a.pct);
+
+    let best = null, worst = null;
+    if (secEntries.length > 1) {
+      best = secEntries[0].name;
+      worst = secEntries[secEntries.length - 1].name;
+      if (secEntries[0].pct === secEntries[secEntries.length - 1].pct) { best = null; worst = null; }
+    }
+
+    let html = '<div class="results-card">';
+    html += '<div class="score-sub">' + (r.partial ? 'Score so far' : 'Final score') + '</div>';
+    html += '<div class="score-big">' + pct + '%</div>';
+    html += '<div class="score-sub">' + r.correct + ' correct out of ' + r.graded + ' question' + (r.graded === 1 ? '' : 's') +
+      (r.partial ? ' completed (of ' + r.total + ' total)' : '') + '</div>';
+    if (r.partial) html += '<div class="score-note">Graded from your current place — unanswered questions are not counted.</div>';
+    html += '</div>';
+
+    html += '<div class="sections-card"><h2>Performance by section</h2>';
+    secEntries.forEach(s => {
+      const p = Math.round(s.pct * 100);
+      let tag = '';
+      if (s.name === best) tag = '<span class="sec-tag strong">STRONGEST</span>';
+      if (s.name === worst) tag = '<span class="sec-tag weak">WEAKEST</span>';
+      const fillCls = s.name === best ? 'hi' : (s.name === worst ? 'lo' : '');
+      html += '<div class="sec-row"><div class="sec-head"><span class="sec-name">' + esc(s.name) + tag +
+        '</span><span>' + s.correct + '/' + s.total + ' (' + p + '%)</span></div>' +
+        '<div class="sec-track"><div class="sec-fill ' + fillCls + '" style="width:' + p + '%"></div></div></div>';
+    });
+    html += '</div>';
+
+    const missed = missedQuestions().length;
+    html += '<div class="results-actions">';
+    if (missed) html += '<button class="btn primary" id="btn-review-missed">Review missed &amp; flagged (' + missed + ')</button>';
+    html += '<button class="btn ghost" id="btn-review-all">Review all answered</button>';
+    if (r.partial && r.graded < r.total) html += '<button class="btn submit" id="btn-continue">Continue exam</button>';
+    html += '<button class="btn ghost" id="btn-restart">Restart exam</button>';
+    html += '</div>';
+
+    $('main').innerHTML = html;
+    $('banner').classList.add('hidden');
+    $('navbar').classList.add('hidden');
+    $('progress-meta').textContent = r.partial ? 'Partial grade' : 'Exam complete';
+
+    const rm = $('btn-review-missed');
+    if (rm) rm.addEventListener('click', showMissedReview);
+    $('btn-review-all').addEventListener('click', startReviewAll);
+    const cont = $('btn-continue');
+    if (cont) cont.addEventListener('click', resumeExam);
+    $('btn-restart').addEventListener('click', restart);
+    window.scrollTo(0, 0);
+  }
+
+  function startReviewAll() {
+    const answeredGroupIdx = [];
+    groups.forEach((g, i) => { if (g.some(q => answers[q.id] !== undefined)) answeredGroupIdx.push(i); });
+    pageList = answeredGroupIdx;
+    if (!pageList.length) return;
+    mode = 'review';
+    page = 0;
+    $('navbar').classList.remove('hidden');
+    $('banner').textContent = 'Reviewing your answers';
+    $('banner').classList.remove('hidden');
+    renderPage();
+  }
+
+  // All missed questions on ONE page, with a copy button for pasting into a
+  // "things I miss" tracking document.
+  function showMissedReview() {
+    const missed = missedQuestions();
+    if (!missed.length) return;
+    mode = 'missed';
+    const missedIds = {};
+    missed.forEach(q => { missedIds[q.id] = true; });
+
+    let html = '<div class="review-actions">' +
+      '<button class="btn primary" id="btn-copy-missed">Copy missed &amp; flagged</button>' +
+      '<button class="btn ghost" id="btn-missed-back">&larr; Back to results</button></div>';
+
+    groups.forEach(g => {
+      const misses = g.filter(q => missedIds[q.id]);
+      if (!misses.length) return;
+      html += '<div class="group">';
+      // If a follow-up was missed but its parent (which carries the vignette) was not,
+      // show the parent stem as context so the follow-up makes sense on its own.
+      if (!missedIds[g[0].id]) {
+        html += '<div class="qcard context"><span class="qnum">Case — Question ' + esc(g[0].id) + '</span>' +
+          stemHtml(g[0]) + '</div>';
+      }
+      misses.forEach(q => { html += questionHtml(q); });
+      html += '</div>';
+    });
+
+    $('main').innerHTML = html;
+    $('navbar').classList.add('hidden');
+    $('banner').textContent = 'Missed & flagged (' + missed.length + ')';
+    $('banner').classList.remove('hidden');
+    $('progress-meta').textContent = 'Reviewing ' + missed.length + ' missed or flagged question' + (missed.length === 1 ? '' : 's');
+    bindFlags();
+
+    $('btn-missed-back').addEventListener('click', () => showResults(lastGrade ? lastGrade.partial : true));
+    $('btn-copy-missed').addEventListener('click', copyMissed);
+    window.scrollTo(0, 0);
+  }
+
+  // Plain-text stem with the lab table flattened to one line per lab
+  function stemText(q) {
+    const stem = String(q.stem == null ? '' : q.stem);
+    if (!q.labs || !q.labs.length) return stem.replace('[[LABS]]', '').trim();
+    const rows = q.labs.map(l => '  ' + l.test + ': ' + l.result + (l.range ? ' (ref ' + String(l.range).replace(/^\(|\)$/g, '') + ')' : '')).join('\n');
+    const i = stem.indexOf('[[LABS]]');
+    const before = i === -1 ? stem : stem.slice(0, i);
+    const hasHeader = /\b(labs|laboratory (studies|results|values))\s*:?\s*$/i.test(before);   // stem already says "Labs:"
+    const block = (hasHeader ? '' : 'Labs:\n') + rows;
+    return (i !== -1 ? before.replace(/\s+$/, '') + '\n' + block + '\n' + stem.slice(i + 8).replace(/^\s+/, '') : stem + '\n' + block).trim();
+  }
+
+  function missedAsText() {
+    const missed = missedQuestions();
+    const blocks = missed.map(q => {
+      const group = groupMap[q.group];
+      const lines = ['Question ' + q.id];
+      if (group[0].id !== q.id) lines.push('Case: ' + stemText(group[0]));
+      lines.push(stemText(q));
+      q.options.forEach(o => lines.push(o.letter + '. ' + o.text));
+      if (flagged[q.id]) lines.push(answers[q.id] === q.answer
+        ? 'FLAGGED by me — answered correctly but not understood' : 'FLAGGED by me');
+      lines.push(answers[q.id] === undefined ? 'Not answered' : 'My answer: ' + answers[q.id]);
+      const correctOpt = q.options.find(o => o.letter === q.answer);
+      lines.push('Correct answer: ' + q.answer + (correctOpt ? '. ' + correctOpt.text : ''));
+      if (q.explanation) lines.push('Rationale: ' + q.explanation);
+      if (q.objective) lines.push('Objective: ' + q.objective);
+      return lines.join('\n');
+    });
+    return ((EXAM_DATA.title || 'Exam') + ' — missed & flagged questions\n\n') + blocks.join('\n\n----------------\n\n');
+  }
+
+  function copyMissed() {
+    const text = missedAsText();
+    const btn = $('btn-copy-missed');
+    const done = ok => {
+      btn.textContent = ok ? '✓ Copied!' : 'Copy failed — select & copy manually';
+      setTimeout(() => { btn.textContent = 'Copy missed & flagged'; }, 2500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => done(true), () => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    done(ok);
+  }
+
+  function resumeExam() {
+    mode = 'exam';
+    pageList = groups.map((_, i) => i);
+    // Jump to first page with an unanswered question
+    let target = pageList.length - 1;
+    for (let i = 0; i < groups.length; i++) {
+      if (groups[i].some(q => answers[q.id] === undefined)) { target = i; break; }
+    }
+    page = target;
+    $('navbar').classList.remove('hidden');
+    $('banner').classList.add('hidden');
+    renderPage();
+  }
+
+  function restart() {
+    Object.keys(answers).forEach(k => delete answers[k]);
+    Object.keys(flagged).forEach(k => delete flagged[k]);
+    lastGrade = null;
+    mode = 'exam';
+    pageList = groups.map((_, i) => i);
+    page = 0;
+    $('navbar').classList.remove('hidden');
+    $('banner').classList.add('hidden');
+    renderPage();
+  }
+
+  $('btn-back').addEventListener('click', () => { if (page > 0) { page--; renderPage(); } });
+  $('btn-next').addEventListener('click', () => {
+    if (page < pageList.length - 1) { page++; renderPage(); }
+    else if (mode === 'review') showResults(lastGrade ? lastGrade.partial : true);
+  });
+  $('btn-grade').addEventListener('click', () => showResults(true));
+  $('btn-submit').addEventListener('click', () => showResults(false));
+
+  renderPage();
+})();
+</script>
+</body>
+</html>
