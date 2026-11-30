@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Exam</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #1a2332;
+    --ink-soft: #5a6675;
+    --accent: #1f5fa8;
+    --accent-soft: #e8f0fa;
+    --green: #1e8a4c;
+    --green-bg: #e7f6ee;
+    --red: #c0392b;
+    --red-bg: #fdecea;
+    --amber: #b7791f;
+    --amber-bg: #fdf3e3;
+    --border: #dde3ec;
+    --radius: 14px;
+    --shadow: 0 2px 10px rgba(20, 35, 60, 0.07);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px 16px 110px; }
+
+  /* Header */
+  header {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.15rem; font-weight: 700; }
+  .progress-meta { font-size: 0.85rem; color: var(--ink-soft); white-space: nowrap; }
+  .progress-track {
+    flex-basis: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-fill { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 0.25s; }
+
+  /* Question card */
+  .qcard {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px 22px;
+    margin-bottom: 14px;
+  }
+  .qnum {
+    display: inline-block;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 2px 12px;
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+  }
+  .stem { margin-bottom: 14px; white-space: pre-wrap; }
+  .pending { margin-top: 14px; padding: 10px 12px; border: 1px dashed #c9ccd2; border-radius: 8px;
+    color: #6b7280; font-size: 0.9em; text-align: center; }
+  .qimg { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); margin: 0 0 14px; display: block; }
+
+  /* Lab table: vignettes with several lab values render them as a scannable
+     Test / Result / Reference Range table instead of a run-on sentence. */
+  .labs { width: 100%; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px;
+    font-size: 0.95em; background: #fbfbf9; border: 1px solid #e3e1dc; border-radius: 10px; overflow: hidden; }
+  .labs th, .labs td { text-align: left; padding: 9px 14px; border-bottom: 1px solid #e3e1dc; vertical-align: top; }
+  .labs th { font-weight: 500; color: var(--ink-soft); }
+  .labs td:not(:first-child), .labs th:not(:first-child) { border-left: 1px solid #e3e1dc; }
+  .labs tr:last-child td { border-bottom: 0; }
+  .labs td.ref { color: var(--ink-soft); white-space: nowrap; }
+  .labs td.res { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .group.c3 .labs, .group.c4 .labs { font-size: 0.92em; }
+  .group.c3 .labs th, .group.c3 .labs td, .group.c4 .labs th, .group.c4 .labs td { padding: 5px 10px; }
+  @media (max-width: 520px) { .labs th, .labs td { padding: 7px 9px; } .labs td.ref, .labs td.res { white-space: normal; } }
+
+  .opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: #fbfcfe;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .opt:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .opt:disabled { cursor: default; }
+  .opt .letter {
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 1.4em;
+  }
+  .opt.correct { border-color: var(--green); background: var(--green-bg); }
+  .opt.correct .letter { color: var(--green); }
+  .opt.incorrect { border-color: var(--red); background: var(--red-bg); }
+  .opt.incorrect .letter { color: var(--red); }
+  .opt.dim { opacity: 0.55; }
+
+  /* Flag for review: a bookmark the learner can toggle on any question at any time */
+  .flagrow { margin-top: 12px; }
+  .flagbtn { font: inherit; font-size: 0.82em; font-weight: 600; cursor: pointer; background: transparent;
+    border: 1.5px dashed var(--border); border-radius: 8px; padding: 4px 11px; color: var(--ink-soft); }
+  .flagbtn:hover { border-color: var(--amber); color: var(--amber); }
+  .flagbtn.on { background: var(--amber-bg); border-style: solid; border-color: var(--amber); color: var(--amber); }
+
+  .feedback {
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-top: 4px;
+    font-size: 0.95rem;
+  }
+  .feedback.good { background: var(--green-bg); border-left: 4px solid var(--green); }
+  .feedback.bad { background: var(--red-bg); border-left: 4px solid var(--red); }
+  .feedback .verdict { font-weight: 700; margin-bottom: 4px; }
+  .feedback.good .verdict { color: var(--green); }
+  .feedback.bad .verdict { color: var(--red); }
+  .feedback .obj { margin-top: 6px; font-size: 0.85rem; color: var(--ink-soft); font-style: italic; }
+
+  /* Tiered compact layout: the more questions on the page, the tighter the text,
+     so vignette + follow-ups fit with as little scrolling as possible. */
+  .group.c2 { font-size: 16px; }
+  .group.c3 { font-size: 14.5px; line-height: 1.45; }
+  .group.c4 { font-size: 13.5px; line-height: 1.4; }
+  .group.c3 .qcard, .group.c4 .qcard { padding: 12px 14px; margin-bottom: 10px; }
+  .group.c2 .qcard { padding: 16px 18px; margin-bottom: 12px; }
+  .group.c3 .opt, .group.c4 .opt { padding: 6px 10px; margin-bottom: 5px; border-width: 1.5px; }
+  .group.c2 .opt { padding: 8px 12px; margin-bottom: 6px; }
+  .group.c3 .stem, .group.c4 .stem { margin-bottom: 8px; }
+  .group.c3 .feedback, .group.c4 .feedback { padding: 8px 12px; font-size: 0.92em; }
+  .group.c3 .qnum, .group.c4 .qnum { margin-bottom: 6px; padding: 1px 10px; }
+  @media (min-width: 760px) {
+    .group.c3 .followups, .group.c4 .followups {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .group.c3 .followups .qcard, .group.c4 .followups .qcard { margin-bottom: 10px; }
+  }
+
+  /* Missed-questions review page */
+  .review-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .qcard.context { background: var(--accent-soft); border: 1px dashed var(--accent); box-shadow: none; }
+  .qcard.context .qnum { background: var(--card); }
+
+  /* Nav bar */
+  .navbar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -2px 12px rgba(20,35,60,0.08);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    z-index: 20;
+  }
+  .navbar-inner {
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .btn {
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: filter 0.12s;
+  }
+  .btn:hover { filter: brightness(0.95); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.ghost { background: var(--accent-soft); color: var(--accent); }
+  .btn.grade { background: var(--amber-bg); color: var(--amber); }
+  .btn.submit { background: var(--green); color: #fff; }
+  .spacer { flex: 1; }
+
+  /* Results */
+  .results-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 26px 24px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .score-big { font-size: 3rem; font-weight: 800; color: var(--accent); }
+  .score-sub { color: var(--ink-soft); margin-bottom: 4px; }
+  .score-note { font-size: 0.85rem; color: var(--ink-soft); font-style: italic; }
+  .sections-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px 24px;
+    margin-bottom: 16px;
+  }
+  .sections-card h2 { font-size: 1.05rem; margin-bottom: 14px; }
+  .sec-row { margin-bottom: 14px; }
+  .sec-head { display: flex; justify-content: space-between; font-size: 0.92rem; margin-bottom: 4px; gap: 8px; }
+  .sec-name { font-weight: 600; }
+  .sec-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 1px 8px;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  .sec-tag.strong { background: var(--green-bg); color: var(--green); }
+  .sec-tag.weak { background: var(--red-bg); color: var(--red); }
+  .sec-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; }
+  .sec-fill { height: 100%; border-radius: 5px; background: var(--accent); }
+  .sec-fill.hi { background: var(--green); }
+  .sec-fill.lo { background: var(--red); }
+  .results-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+
+  .banner {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="exam-title">Exam</h1>
+    <div class="progress-meta" id="progress-meta"></div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+  </header>
+  <div id="banner" class="banner hidden"></div>
+  <main id="main"></main>
+</div>
+
+<div class="navbar" id="navbar">
+  <div class="navbar-inner">
+    <button class="btn ghost" id="btn-back">&larr; Back</button>
+    <button class="btn primary" id="btn-next">Next &rarr;</button>
+    <div class="spacer"></div>
+    <button class="btn grade" id="btn-grade">Grade completed</button>
+    <button class="btn submit" id="btn-submit">Submit exam</button>
+  </div>
+</div>
+
+<script>
+// Injected by the Interactive Exam skill. Structure:
+// { title, questions: [{id, group, stem, options:[{letter,text}], answer, explanation, objective, section, image?}] }
+const EXAM_DATA = {"title": "EM Exam 4 — Keywords & Associations", "questions": [{"id": "1", "group": 1, "stem": "Hypotension, cold skin, JVD, clear lungs → Shock type:", "options": [{"letter": "A", "text": "Hypovolemic"}, {"letter": "B", "text": "Obstructive"}, {"letter": "C", "text": "Distributive"}, {"letter": "D", "text": "Cardiogenic"}], "answer": "B", "explanation": "JVD + clear lungs = obstructive (tamponade, tension PTX, massive PE). JVD + rales would be cardiogenic.", "objective": "Undifferentiated Shock · Shock types (DHOC)", "section": "Undifferentiated Shock"}, {"id": "2", "group": 2, "stem": "Hypotension, cold skin, JVD, rales → Shock type:", "options": [{"letter": "A", "text": "Hypovolemic"}, {"letter": "B", "text": "Cardiogenic"}, {"letter": "C", "text": "Obstructive"}, {"letter": "D", "text": "Distributive"}], "answer": "B", "explanation": "Cold + JVD + rales = pump failure. POCUS: poor LV squeeze, B-lines.", "objective": "Undifferentiated Shock · Shock types (DHOC)", "section": "Undifferentiated Shock"}, {"id": "3", "group": 3, "stem": "Hypotension, cold skin, flat neck veins, clear lungs → Shock type:", "options": [{"letter": "A", "text": "Cardiogenic"}, {"letter": "B", "text": "Obstructive"}, {"letter": "C", "text": "Neurogenic"}, {"letter": "D", "text": "Hypovolemic"}], "answer": "D", "explanation": "Empty tank: cold, flat neck veins, clear lungs; flat IVC on POCUS.", "objective": "Undifferentiated Shock · Shock types (DHOC)", "section": "Undifferentiated Shock"}, {"id": "4", "group": 4, "stem": "Hypotension, warm skin, collapsing IVC, hyperdynamic heart → Shock type:", "options": [{"letter": "A", "text": "Distributive"}, {"letter": "B", "text": "Cardiogenic"}, {"letter": "C", "text": "Obstructive"}, {"letter": "D", "text": "Hypovolemic"}], "answer": "A", "explanation": "Warm + flat IVC + clear lungs = distributive (sepsis, anaphylaxis).", "objective": "Undifferentiated Shock · Shock types (DHOC)", "section": "Undifferentiated Shock"}, {"id": "5", "group": 5, "stem": "Cord injury with hypotension, bradycardia, and warm skin → Diagnosis:", "options": [{"letter": "A", "text": "Spinal shock"}, {"letter": "B", "text": "Hypovolemic shock"}, {"letter": "C", "text": "Cardiogenic shock"}, {"letter": "D", "text": "Neurogenic shock"}], "answer": "D", "explanation": "Brady + warm separates neurogenic from hypovolemic (tachy + cold). It is a diagnosis of exclusion — rule out bleeding first.", "objective": "Undifferentiated Shock · Neurogenic shock", "section": "Undifferentiated Shock"}, {"id": "6", "group": 6, "stem": "Neurogenic shock → Treatment:", "options": [{"letter": "A", "text": "Dobutamine with careful, limited fluid boluses"}, {"letter": "B", "text": "IM epinephrine, antihistamines, and steroids"}, {"letter": "C", "text": "IV fluids, atropine, phenylephrine or norepinephrine"}, {"letter": "D", "text": "Massive transfusion 1:1:1 and tranexamic acid"}], "answer": "C", "explanation": "Fluids first, atropine for the bradycardia, then a vasopressor.", "objective": "Undifferentiated Shock · Neurogenic shock", "section": "Undifferentiated Shock"}, {"id": "7", "group": 7, "stem": "Flaccid areflexia after cord injury, lasts about 48 h → Name:", "options": [{"letter": "A", "text": "Neurogenic shock"}, {"letter": "B", "text": "Central cord syndrome"}, {"letter": "C", "text": "Spinal shock"}, {"letter": "D", "text": "Distributive shock"}], "answer": "C", "explanation": "Spinal shock is neurologic (flaccid areflexia), not a true hemodynamic shock.", "objective": "Undifferentiated Shock · Neurogenic shock", "section": "Undifferentiated Shock"}, {"id": "8", "group": 8, "stem": "Septic adult, hypotensive → Initial fluid:", "options": [{"letter": "A", "text": "Maintenance fluids only"}, {"letter": "B", "text": "30 mL/kg crystalloid"}, {"letter": "C", "text": "20 mL/kg colloid"}, {"letter": "D", "text": "10 mL/kg crystalloid"}], "answer": "B", "explanation": "30 mL/kg crystalloid (LR preferred), then reassess. Children get 20 mL/kg.", "objective": "Undifferentiated Shock · Sepsis resuscitation", "section": "Undifferentiated Shock"}, {"id": "9", "group": 9, "stem": "Septic shock still hypotensive after fluids → First pressor:", "options": [{"letter": "A", "text": "Norepinephrine"}, {"letter": "B", "text": "Phenylephrine"}, {"letter": "C", "text": "Dobutamine"}, {"letter": "D", "text": "Dopamine"}], "answer": "A", "explanation": "Norepinephrine is first-line; vasopressin or epinephrine are added next.", "objective": "Undifferentiated Shock · Sepsis resuscitation", "section": "Undifferentiated Shock"}, {"id": "10", "group": 10, "stem": "Septic shock → MAP target:", "options": [{"letter": "A", "text": "≥100 mmHg"}, {"letter": "B", "text": "≥50 mmHg"}, {"letter": "C", "text": "≥65 mmHg"}, {"letter": "D", "text": "≥80 mmHg"}], "answer": "C", "explanation": "Targets: MAP ≥65, urine output >0.5 mL/kg/h, lactate clearance.", "objective": "Undifferentiated Shock · Sepsis resuscitation", "section": "Undifferentiated Shock"}, {"id": "11", "group": 11, "stem": "Sepsis bundle (lactate, cultures, fluids, antibiotics, pressors) → Time goal:", "options": [{"letter": "A", "text": "Within 3 hours"}, {"letter": "B", "text": "Within 1 hour"}, {"letter": "C", "text": "Within 6 hours"}, {"letter": "D", "text": "Within 24 hours"}], "answer": "B", "explanation": "Every hour of delay raises mortality.", "objective": "Undifferentiated Shock · Sepsis resuscitation", "section": "Undifferentiated Shock"}, {"id": "12", "group": 12, "stem": "Infection needing pressors for MAP ≥65 with lactate >2 after adequate fluids → Definition:", "options": [{"letter": "A", "text": "Sepsis without shock"}, {"letter": "B", "text": "Positive qSOFA"}, {"letter": "C", "text": "Septic shock"}, {"letter": "D", "text": "SIRS"}], "answer": "C", "explanation": "Sepsis-3 septic shock = pressor requirement + lactate >2 despite fluids.", "objective": "Undifferentiated Shock · Sepsis definitions", "section": "Undifferentiated Shock"}, {"id": "13", "group": 13, "stem": "Temp 38.6, HR 112, RR 24, WBC 14k, no organ dysfunction → Meets:", "options": [{"letter": "A", "text": "Cardiogenic shock"}, {"letter": "B", "text": "Septic shock"}, {"letter": "C", "text": "SIRS criteria"}, {"letter": "D", "text": "Sepsis-3 sepsis"}], "answer": "C", "explanation": "SIRS = ≥2 of temp >38/<36, HR >90, RR >20, WBC >12k/<4k/>10% bands. Nonspecific alarm; sepsis needs organ dysfunction.", "objective": "Undifferentiated Shock · Sepsis definitions", "section": "Undifferentiated Shock"}, {"id": "14", "group": 14, "stem": "Altered mentation, respiratory rate ≥22, low systolic BP → Score:", "options": [{"letter": "A", "text": "Shock index"}, {"letter": "B", "text": "CHESS"}, {"letter": "C", "text": "SIRS"}, {"letter": "D", "text": "qSOFA"}], "answer": "D", "explanation": "qSOFA ≥2 predicts mortality in suspected infection — a predictor, not a diagnosis.", "objective": "Undifferentiated Shock · Sepsis definitions", "section": "Undifferentiated Shock"}, {"id": "15", "group": 15, "stem": "HR 120, SBP 100, 'normal' blood pressure → Tool that flags occult shock:", "options": [{"letter": "A", "text": "Shock index (HR ÷ SBP)"}, {"letter": "B", "text": "Parkland formula"}, {"letter": "C", "text": "CHESS rule"}, {"letter": "D", "text": "Glasgow Coma Scale"}], "answer": "A", "explanation": "Shock index 0.5–0.7 is normal; >0.7 is concerning. Perfusion, not pressure, tells you who is in shock.", "objective": "Undifferentiated Shock · Occult shock", "section": "Undifferentiated Shock"}, {"id": "16", "group": 16, "stem": "Shock, type unclear → First bedside test:", "options": [{"letter": "A", "text": "RUSH POCUS exam"}, {"letter": "B", "text": "Chest X-ray"}, {"letter": "C", "text": "CT angiography"}, {"letter": "D", "text": "Formal echocardiogram"}], "answer": "A", "explanation": "RUSH = pump, tank, pipes — plus lactate and blood cultures ×2.", "objective": "Undifferentiated Shock · First test in shock", "section": "Undifferentiated Shock"}, {"id": "17", "group": 17, "stem": "POCUS: pericardial effusion with RV collapse, hypotension → Action:", "options": [{"letter": "A", "text": "Alteplase"}, {"letter": "B", "text": "Dobutamine"}, {"letter": "C", "text": "Pericardiocentesis"}, {"letter": "D", "text": "Needle decompression"}], "answer": "C", "explanation": "Tamponade — relieve it before sending for imaging.", "objective": "Undifferentiated Shock · Obstructive shock", "section": "Undifferentiated Shock"}, {"id": "18", "group": 18, "stem": "Hypotension, JVD, no lung sliding on one side → Action:", "options": [{"letter": "A", "text": "Pericardiocentesis"}, {"letter": "B", "text": "Norepinephrine"}, {"letter": "C", "text": "Needle decompression"}, {"letter": "D", "text": "CT chest first"}], "answer": "C", "explanation": "Tension pneumothorax is treated before imaging; chest tube follows.", "objective": "Undifferentiated Shock · Obstructive shock", "section": "Undifferentiated Shock"}, {"id": "19", "group": 19, "stem": "POCUS: RV larger than LV, hypotension, clear lungs → Treatment:", "options": [{"letter": "A", "text": "Massive transfusion"}, {"letter": "B", "text": "Needle decompression"}, {"letter": "C", "text": "Pericardiocentesis"}, {"letter": "D", "text": "Alteplase or embolectomy"}], "answer": "D", "explanation": "RV > LV = massive PE causing obstructive shock.", "objective": "Undifferentiated Shock · Obstructive shock", "section": "Undifferentiated Shock"}, {"id": "20", "group": 20, "stem": "Hemorrhagic shock → Resuscitation:", "options": [{"letter": "A", "text": "Blood (MTP 1:1:1) + TXA, stop the bleed"}, {"letter": "B", "text": "30 mL/kg crystalloid then pressors"}, {"letter": "C", "text": "Norepinephrine first"}, {"letter": "D", "text": "Dobutamine infusion"}], "answer": "A", "explanation": "Blood beats crystalloid; O-negative until crossmatched, and get source control (OR/IR/OB).", "objective": "Undifferentiated Shock · Hemorrhagic shock", "section": "Undifferentiated Shock"}, {"id": "21", "group": 21, "stem": "Cardiogenic shock → Inotrope:", "options": [{"letter": "A", "text": "Atropine"}, {"letter": "B", "text": "Dobutamine (± norepinephrine)"}, {"letter": "C", "text": "Vasopressin alone"}, {"letter": "D", "text": "Phenylephrine"}], "answer": "B", "explanation": "Aspirin and PCI/CABG are the definitive fix; fluids are given carefully.", "objective": "Undifferentiated Shock · Cardiogenic shock", "section": "Undifferentiated Shock"}, {"id": "22", "group": 22, "stem": "Shock not responding to fluids and pressors, chronic steroid use → Give:", "options": [{"letter": "A", "text": "Glucagon"}, {"letter": "B", "text": "Calcium"}, {"letter": "C", "text": "Levothyroxine"}, {"letter": "D", "text": "Hydrocortisone"}], "answer": "D", "explanation": "Adrenal crisis is a classic cause of pressor-refractory shock.", "objective": "Undifferentiated Shock · Refractory shock", "section": "Undifferentiated Shock"}, {"id": "23", "group": 23, "stem": "Major burn → Fluid formula:", "options": [{"letter": "A", "text": "30 mL/kg bolus then reassess"}, {"letter": "B", "text": "4 mL × kg × %TBSA, half in the first 8 h"}, {"letter": "C", "text": "2 mL × kg × %TBSA over 4 h"}, {"letter": "D", "text": "20 mL/kg bolus, repeat ×3"}], "answer": "B", "explanation": "Parkland formula — count 2nd- and 3rd-degree burns only; titrate to urine output.", "objective": "Undifferentiated Shock · Burns", "section": "Undifferentiated Shock"}, {"id": "24", "group": 24, "stem": "Neonate in shock at about 1–2 weeks as the ductus closes → Drug:", "options": [{"letter": "A", "text": "Prostaglandin"}, {"letter": "B", "text": "Dopamine"}, {"letter": "C", "text": "Indomethacin"}, {"letter": "D", "text": "Adenosine"}], "answer": "A", "explanation": "Ductal-dependent congenital heart disease — prostaglandin reopens the ductus.", "objective": "Undifferentiated Shock · Pediatric shock", "section": "Undifferentiated Shock"}, {"id": "25", "group": 25, "stem": "Sepsis from pneumonia → Antibiotics:", "options": [{"letter": "A", "text": "Metronidazole + ciprofloxacin"}, {"letter": "B", "text": "Ceftriaxone + azithromycin"}, {"letter": "C", "text": "Nafcillin"}, {"letter": "D", "text": "Vancomycin alone"}], "answer": "B", "explanation": "Levofloxacin is the alternative.", "objective": "Undifferentiated Shock · Sepsis antibiotics", "section": "Undifferentiated Shock"}, {"id": "26", "group": 26, "stem": "Hives, wheeze, and hypotension after a bee sting → First drug:", "options": [{"letter": "A", "text": "IV diphenhydramine"}, {"letter": "B", "text": "Nebulized albuterol"}, {"letter": "C", "text": "IV methylprednisolone"}, {"letter": "D", "text": "IM epinephrine"}], "answer": "D", "explanation": "Epinephrine first, always. Antihistamines, steroids, and albuterol are adjuncts.", "objective": "Anaphylaxis & Derm Emergencies · Anaphylaxis", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "27", "group": 27, "stem": "Anaphylaxis epinephrine → Dose and route:", "options": [{"letter": "A", "text": "1 mg IV push, repeat q3–5 min"}, {"letter": "B", "text": "0.01 mg/kg (0.3–0.5 mg) IM, repeat q5–15 min"}, {"letter": "C", "text": "5 mg nebulized q20 min"}, {"letter": "D", "text": "0.1 mg/kg subcutaneous once"}], "answer": "B", "explanation": "IM is first-line; IV is reserved for cardiovascular collapse.", "objective": "Anaphylaxis & Derm Emergencies · Anaphylaxis", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "28", "group": 28, "stem": "Anaphylaxis not responding to epinephrine, patient takes a β-blocker → Give:", "options": [{"letter": "A", "text": "More diphenhydramine"}, {"letter": "B", "text": "Calcium"}, {"letter": "C", "text": "Atropine"}, {"letter": "D", "text": "Glucagon"}], "answer": "D", "explanation": "Glucagon bypasses the blocked β-receptor.", "objective": "Anaphylaxis & Derm Emergencies · Anaphylaxis", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "29", "group": 29, "stem": "Anaphylaxis treated with epinephrine, now symptom-free → Observe:", "options": [{"letter": "A", "text": "24 hours"}, {"letter": "B", "text": "6 hours"}, {"letter": "C", "text": "30 minutes"}, {"letter": "D", "text": "1 hour"}], "answer": "B", "explanation": "Biphasic reactions. A mild allergic reaction that did not need epinephrine is watched 1 hour.", "objective": "Anaphylaxis & Derm Emergencies · Anaphylaxis", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "30", "group": 30, "stem": "Allergic reaction with hoarse voice and 'lump in the throat' → Priority:", "options": [{"letter": "A", "text": "Discharge with EpiPen"}, {"letter": "B", "text": "Outpatient allergy testing"}, {"letter": "C", "text": "Oral antihistamine and observe"}, {"letter": "D", "text": "Early airway control"}], "answer": "D", "explanation": "Hoarseness and throat tightness mean the airway is closing — intubate early, cric kit at the bedside.", "objective": "Anaphylaxis & Derm Emergencies · Anaphylaxis", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "31", "group": 31, "stem": "Tongue and lip swelling on lisinopril, no hives → Treatment:", "options": [{"letter": "A", "text": "C1-esterase inhibitor, stop the ACEi, watch the airway"}, {"letter": "B", "text": "Epinephrine, steroids, then continue ACEi"}, {"letter": "C", "text": "Diphenhydramine and discharge"}, {"letter": "D", "text": "Glucagon infusion"}], "answer": "A", "explanation": "No hives + ACE inhibitor = bradykinin angioedema; histamine-pathway drugs do little, and the airway is the danger.", "objective": "Anaphylaxis & Derm Emergencies · Angioedema", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "32", "group": 32, "stem": "New drug 2 weeks ago; dusky macules, skin sloughing, oral erosions, Nikolsky + → Diagnosis:", "options": [{"letter": "A", "text": "Toxic shock syndrome"}, {"letter": "B", "text": "Bullous pemphigoid"}, {"letter": "C", "text": "Erythema multiforme"}, {"letter": "D", "text": "Stevens-Johnson syndrome / TEN"}], "answer": "D", "explanation": "Drug trigger (1–3 weeks), mucosa involved in >90%, Nikolsky positive.", "objective": "Anaphylaxis & Derm Emergencies · SJS / TEN", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "33", "group": 33, "stem": "Epidermal detachment over more than 30% BSA → Classification:", "options": [{"letter": "A", "text": "Erythema multiforme major"}, {"letter": "B", "text": "Stevens-Johnson syndrome"}, {"letter": "C", "text": "Toxic epidermal necrolysis"}, {"letter": "D", "text": "SJS/TEN overlap"}], "answer": "C", "explanation": "SJS <10% · overlap 10–30% · TEN >30%.", "objective": "Anaphylaxis & Derm Emergencies · SJS / TEN", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "34", "group": 34, "stem": "SJS/TEN → Disposition:", "options": [{"letter": "A", "text": "Observation unit"}, {"letter": "B", "text": "Dermatology clinic next day"}, {"letter": "C", "text": "Home with steroids"}, {"letter": "D", "text": "Burn unit"}], "answer": "D", "explanation": "Treated like a burn; oral/laryngeal involvement may need intubation.", "objective": "Anaphylaxis & Derm Emergencies · SJS / TEN", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "35", "group": 35, "stem": "Young child, diffuse tender erythema, Nikolsky +, mucosa spared → Diagnosis:", "options": [{"letter": "A", "text": "Toxic shock syndrome"}, {"letter": "B", "text": "Staphylococcal scalded skin syndrome"}, {"letter": "C", "text": "Stevens-Johnson syndrome"}, {"letter": "D", "text": "Erythema multiforme"}], "answer": "B", "explanation": "Kids + staph toxin + mucosa spared. SJS involves mucosa and follows a drug.", "objective": "Anaphylaxis & Derm Emergencies · SSSS", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "36", "group": 36, "stem": "Target lesions on the palms and soles after an HSV outbreak → Diagnosis:", "options": [{"letter": "A", "text": "Rocky Mountain spotted fever"}, {"letter": "B", "text": "Erythema multiforme"}, {"letter": "C", "text": "Stevens-Johnson syndrome"}, {"letter": "D", "text": "Urticaria"}], "answer": "B", "explanation": "EM: HSV trigger, target lesions, acral. SJS: drug trigger, dusky macules, detachment.", "objective": "Anaphylaxis & Derm Emergencies · Erythema multiforme", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "37", "group": 37, "stem": "Fever, hypotension, diffuse red rash, strawberry tongue, Nikolsky −, retained tampon → Diagnosis:", "options": [{"letter": "A", "text": "Staphylococcal scalded skin syndrome"}, {"letter": "B", "text": "Toxic shock syndrome"}, {"letter": "C", "text": "Meningococcemia"}, {"letter": "D", "text": "Stevens-Johnson syndrome"}], "answer": "B", "explanation": "TSS = shock + erythroderma with a negative Nikolsky sign.", "objective": "Anaphylaxis & Derm Emergencies · Toxic shock syndrome", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "38", "group": 38, "stem": "Toxic shock syndrome → Treatment:", "options": [{"letter": "A", "text": "Burn unit and steroids only"}, {"letter": "B", "text": "Nafcillin alone, leave packing"}, {"letter": "C", "text": "Remove the source + cefazolin and clindamycin"}, {"letter": "D", "text": "Doxycycline alone"}], "answer": "C", "explanation": "Source control (tampon/packing) is treatment; ± vancomycin.", "objective": "Anaphylaxis & Derm Emergencies · Toxic shock syndrome", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "39", "group": 39, "stem": "Elderly patient, tense bullae, Nikolsky −, mouth spared → Diagnosis:", "options": [{"letter": "A", "text": "Bullous pemphigoid"}, {"letter": "B", "text": "Stevens-Johnson syndrome"}, {"letter": "C", "text": "Scalded skin syndrome"}, {"letter": "D", "text": "Pemphigus vulgaris"}], "answer": "A", "explanation": "Tense bullae in the elderly; treat with clobetasol. Biopsy confirms.", "objective": "Anaphylaxis & Derm Emergencies · Bullous pemphigoid", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "40", "group": 40, "stem": "Bright red plaque with a raised, sharply demarcated border → Diagnosis:", "options": [{"letter": "A", "text": "Cellulitis"}, {"letter": "B", "text": "Erysipelas"}, {"letter": "C", "text": "Contact dermatitis"}, {"letter": "D", "text": "Necrotizing infection"}], "answer": "B", "explanation": "Erysipelas is raised and sharp (group A strep); cellulitis is flat and indistinct.", "objective": "Anaphylaxis & Derm Emergencies · Skin infections", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "41", "group": 41, "stem": "Pain out of proportion, spreading over hours, crepitus → Next step:", "options": [{"letter": "A", "text": "Oral antibiotics and recheck"}, {"letter": "B", "text": "MRI to confirm, then consult"}, {"letter": "C", "text": "Emergent surgical exploration"}, {"letter": "D", "text": "Incision and drainage at bedside"}], "answer": "C", "explanation": "NSTI — call surgery now; never delay the OR for imaging.", "objective": "Anaphylaxis & Derm Emergencies · Necrotizing infection", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "42", "group": 42, "stem": "Necrotizing soft-tissue infection → Antibiotics:", "options": [{"letter": "A", "text": "Cefazolin + doxycycline + fluconazole"}, {"letter": "B", "text": "Ampicillin + gentamicin + acyclovir"}, {"letter": "C", "text": "Piperacillin-tazobactam + vancomycin + clindamycin"}, {"letter": "D", "text": "Ceftriaxone + azithromycin + metronidazole"}], "answer": "C", "explanation": "Broad coverage plus clindamycin; surgery is still the treatment.", "objective": "Anaphylaxis & Derm Emergencies · Necrotizing infection", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "43", "group": 43, "stem": "Simple abscess, well drained → Oral antibiotics:", "options": [{"letter": "A", "text": "Cephalexin for 10 days"}, {"letter": "B", "text": "TMP-SMX for 7 days"}, {"letter": "C", "text": "Clindamycin for 14 days"}, {"letter": "D", "text": "Not needed"}], "answer": "D", "explanation": "Drainage is the treatment for a well-drained abscess or paronychia.", "objective": "Anaphylaxis & Derm Emergencies · Skin infections", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "44", "group": 44, "stem": "Cellulitis with MRSA risk → Oral options:", "options": [{"letter": "A", "text": "Ciprofloxacin or metronidazole"}, {"letter": "B", "text": "TMP-SMX, doxycycline, or clindamycin"}, {"letter": "C", "text": "Azithromycin or penicillin"}, {"letter": "D", "text": "Cephalexin or amoxicillin"}], "answer": "B", "explanation": "Cephalexin covers ordinary (non-purulent) cellulitis.", "objective": "Anaphylaxis & Derm Emergencies · Skin infections", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "45", "group": 45, "stem": "Fever and rash starting on the wrists and ankles then moving centrally, tick exposure → Diagnosis:", "options": [{"letter": "A", "text": "Meningococcemia"}, {"letter": "B", "text": "Rocky Mountain spotted fever"}, {"letter": "C", "text": "Lyme disease"}, {"letter": "D", "text": "Measles"}], "answer": "B", "explanation": "RMSF starts at wrists/ankles and spreads centripetally.", "objective": "Anaphylaxis & Derm Emergencies · Tick-borne illness", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "46", "group": 46, "stem": "Rocky Mountain spotted fever in a 4-year-old → Treatment:", "options": [{"letter": "A", "text": "Amoxicillin"}, {"letter": "B", "text": "Azithromycin"}, {"letter": "C", "text": "Doxycycline"}, {"letter": "D", "text": "Ceftriaxone"}], "answer": "C", "explanation": "Doxycycline at any age.", "objective": "Anaphylaxis & Derm Emergencies · Tick-borne illness", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "47", "group": 47, "stem": "College dorm resident, fever, petechiae on the trunk and legs → Killer to exclude:", "options": [{"letter": "A", "text": "Drug eruption"}, {"letter": "B", "text": "Meningococcemia"}, {"letter": "C", "text": "Rocky Mountain spotted fever"}, {"letter": "D", "text": "Viral exanthem"}], "answer": "B", "explanation": "Petechiae + fever is a red flag; meningococcal rash favors trunk and legs.", "objective": "Anaphylaxis & Derm Emergencies · Petechial rash", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "48", "group": 48, "stem": "Febrile illness after a tick bite with no rash → Think:", "options": [{"letter": "A", "text": "Lyme disease"}, {"letter": "B", "text": "Rocky Mountain spotted fever"}, {"letter": "C", "text": "Ehrlichiosis or anaplasmosis"}, {"letter": "D", "text": "Erythema multiforme"}], "answer": "C", "explanation": "No rash → ehrlichia, anaplasma, or babesia.", "objective": "Anaphylaxis & Derm Emergencies · Tick-borne illness", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "49", "group": 49, "stem": "Painful nodules on the finger pads → Name:", "options": [{"letter": "A", "text": "Osler nodes"}, {"letter": "B", "text": "Koplik spots"}, {"letter": "C", "text": "Janeway lesions"}, {"letter": "D", "text": "Target lesions"}], "answer": "A", "explanation": "Osler = painful (finger pads); Janeway = painless (palms/soles). Both point to endocarditis.", "objective": "Anaphylaxis & Derm Emergencies · Endocarditis skin signs", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "50", "group": 50, "stem": "Koplik spots, cough, coryza, conjunctivitis, high fever → Diagnosis:", "options": [{"letter": "A", "text": "Scarlet fever"}, {"letter": "B", "text": "Rubella"}, {"letter": "C", "text": "Roseola"}, {"letter": "D", "text": "Measles"}], "answer": "D", "explanation": "Rubella is mild with postauricular nodes — and teratogenic.", "objective": "Anaphylaxis & Derm Emergencies · Exanthems", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "51", "group": 51, "stem": "Scabies → Treatment:", "options": [{"letter": "A", "text": "Oral valacyclovir for 7 days"}, {"letter": "B", "text": "Mupirocin ointment for 5 days"}, {"letter": "C", "text": "Permethrin 5% for the whole household"}, {"letter": "D", "text": "Clobetasol cream twice daily"}], "answer": "C", "explanation": "Repeat in about 1 week and treat the household. Crusted scabies adds ivermectin. Lice use permethrin 1%.", "objective": "Anaphylaxis & Derm Emergencies · Infestations", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "52", "group": 52, "stem": "Honey-crusted lesions around a child's nose → Treatment:", "options": [{"letter": "A", "text": "Oral valacyclovir"}, {"letter": "B", "text": "Mupirocin"}, {"letter": "C", "text": "Clobetasol"}, {"letter": "D", "text": "Permethrin"}], "answer": "B", "explanation": "Impetigo — topical mupirocin.", "objective": "Anaphylaxis & Derm Emergencies · Skin infections", "section": "Anaphylaxis & Derm Emergencies"}, {"id": "53", "group": 53, "stem": "Hand laceration → Must be done before injecting anesthetic:", "options": [{"letter": "A", "text": "Tetanus booster"}, {"letter": "B", "text": "Wound irrigation"}, {"letter": "C", "text": "X-ray"}, {"letter": "D", "text": "Neurovascular exam"}], "answer": "D", "explanation": "You cannot test sensation after the block. Pressure → neurovascular exam → anesthesia → irrigate.", "objective": "Wound Management · Wound evaluation", "section": "Wound Management"}, {"id": "54", "group": 54, "stem": "Laceration with pulsatile bleeding and an expanding hematoma → Consult:", "options": [{"letter": "A", "text": "Hand surgery next day"}, {"letter": "B", "text": "No consult — pressure dressing"}, {"letter": "C", "text": "Vascular surgery now"}, {"letter": "D", "text": "Plastic surgery clinic"}], "answer": "C", "explanation": "Hard signs of arterial injury. Perfusion must be restored within 6 hours.", "objective": "Wound Management · Vascular injury", "section": "Wound Management"}, {"id": "55", "group": 55, "stem": "Clean forearm laceration → Primary closure window:", "options": [{"letter": "A", "text": "About 6–10 hours"}, {"letter": "B", "text": "About 24 hours"}, {"letter": "C", "text": "About 48 hours"}, {"letter": "D", "text": "About 1–2 hours"}], "answer": "A", "explanation": "Extremity 6–10 h; face/scalp 10–12 h.", "objective": "Wound Management · Closure timing", "section": "Wound Management"}, {"id": "56", "group": 56, "stem": "Contaminated wound presenting well past the closure window → Plan:", "options": [{"letter": "A", "text": "Tissue adhesive"}, {"letter": "B", "text": "Delayed closure"}, {"letter": "C", "text": "Staples and discharge"}, {"letter": "D", "text": "Primary closure with tight sutures"}], "answer": "B", "explanation": "Older or dirty wounds are closed later, not primarily.", "objective": "Wound Management · Closure timing", "section": "Wound Management"}, {"id": "57", "group": 57, "stem": "Painful subungual hematoma, 1 day old → Treatment:", "options": [{"letter": "A", "text": "Nail removal in every case"}, {"letter": "B", "text": "Trephination"}, {"letter": "C", "text": "Observation only"}, {"letter": "D", "text": "Oral antibiotics"}], "answer": "B", "explanation": "Works within about 48 hours — after that it has clotted.", "objective": "Wound Management · Subungual hematoma", "section": "Wound Management"}, {"id": "58", "group": 58, "stem": "Clean minor wound, fully vaccinated, last tetanus shot 11 years ago → Give:", "options": [{"letter": "A", "text": "Nothing"}, {"letter": "B", "text": "Td/Tdap booster"}, {"letter": "C", "text": "Tetanus immune globulin only"}, {"letter": "D", "text": "Booster + immune globulin"}], "answer": "B", "explanation": "Clean wound: booster if ≥10 years.", "objective": "Wound Management · Tetanus", "section": "Wound Management"}, {"id": "59", "group": 59, "stem": "Dirty wound, fully vaccinated, last tetanus shot 6 years ago → Give:", "options": [{"letter": "A", "text": "Tetanus immune globulin only"}, {"letter": "B", "text": "Td/Tdap booster"}, {"letter": "C", "text": "Nothing"}, {"letter": "D", "text": "Booster + immune globulin"}], "answer": "B", "explanation": "Dirty wound: booster if ≥5 years.", "objective": "Wound Management · Tetanus", "section": "Wound Management"}, {"id": "60", "group": 60, "stem": "Dirty wound, fewer than 3 lifetime tetanus doses → Give:", "options": [{"letter": "A", "text": "Tdap alone"}, {"letter": "B", "text": "Immune globulin alone"}, {"letter": "C", "text": "Tdap + tetanus immune globulin"}, {"letter": "D", "text": "Nothing — wound care only"}], "answer": "C", "explanation": "<3 doses + dirty wound → vaccine plus TIG 250 U.", "objective": "Wound Management · Tetanus", "section": "Wound Management"}, {"id": "61", "group": 61, "stem": "Laceration from broken glass → Imaging for a retained fragment:", "options": [{"letter": "A", "text": "X-ray"}, {"letter": "B", "text": "No imaging — probe blindly"}, {"letter": "C", "text": "Ultrasound"}, {"letter": "D", "text": "MRI"}], "answer": "A", "explanation": "Glass and metal show on X-ray. No blind searching.", "objective": "Wound Management · Foreign body", "section": "Wound Management"}, {"id": "62", "group": 62, "stem": "Suspected retained wood splinter → Imaging:", "options": [{"letter": "A", "text": "No imaging — probe blindly"}, {"letter": "B", "text": "Ultrasound"}, {"letter": "C", "text": "X-ray"}, {"letter": "D", "text": "Nuclear scan"}], "answer": "B", "explanation": "Wood is radiolucent — use ultrasound.", "objective": "Wound Management · Foreign body", "section": "Wound Management"}, {"id": "63", "group": 63, "stem": "Grease-gun injury to the fingertip, tiny entry wound → Disposition:", "options": [{"letter": "A", "text": "Emergent hand surgery"}, {"letter": "B", "text": "Splint and clinic follow-up"}, {"letter": "C", "text": "Irrigate and discharge"}, {"letter": "D", "text": "Oral antibiotics and recheck"}], "answer": "A", "explanation": "High-pressure injection injuries look benign and are surgical emergencies.", "objective": "Wound Management · Hand emergencies", "section": "Wound Management"}, {"id": "64", "group": 64, "stem": "Finger laceration, cannot flex the DIP joint → Consult:", "options": [{"letter": "A", "text": "Ophthalmology"}, {"letter": "B", "text": "Vascular surgery"}, {"letter": "C", "text": "Hand surgery"}, {"letter": "D", "text": "No consult — skin closure"}], "answer": "C", "explanation": "Flexor tendon injury.", "objective": "Wound Management · Hand emergencies", "section": "Wound Management"}, {"id": "65", "group": 65, "stem": "Dog bite or through-and-through lip laceration → Antibiotic:", "options": [{"letter": "A", "text": "Ciprofloxacin"}, {"letter": "B", "text": "Doxycycline"}, {"letter": "C", "text": "Amoxicillin-clavulanate"}, {"letter": "D", "text": "Cephalexin"}], "answer": "C", "explanation": "Covers mouth flora.", "objective": "Wound Management · Wound antibiotics", "section": "Wound Management"}, {"id": "66", "group": 66, "stem": "Nail puncture through a rubber-soled shoe → Organism and drug:", "options": [{"letter": "A", "text": "Staph — cephalexin"}, {"letter": "B", "text": "Pseudomonas — ciprofloxacin"}, {"letter": "C", "text": "Anaerobes — metronidazole"}, {"letter": "D", "text": "Vibrio — doxycycline"}], "answer": "B", "explanation": "Fluoroquinolone (ciprofloxacin/levofloxacin).", "objective": "Wound Management · Wound antibiotics", "section": "Wound Management"}, {"id": "67", "group": 67, "stem": "Laceration contaminated with seawater → Add:", "options": [{"letter": "A", "text": "Doxycycline"}, {"letter": "B", "text": "Mupirocin"}, {"letter": "C", "text": "Ciprofloxacin"}, {"letter": "D", "text": "Metronidazole"}], "answer": "A", "explanation": "Vibrio coverage. Soil/sewage contamination → add metronidazole.", "objective": "Wound Management · Wound antibiotics", "section": "Wound Management"}, {"id": "68", "group": 68, "stem": "Topical antibiotic for a sutured wound → Use:", "options": [{"letter": "A", "text": "Bacitracin"}, {"letter": "B", "text": "Neomycin"}, {"letter": "C", "text": "Mupirocin"}, {"letter": "D", "text": "Clobetasol"}], "answer": "A", "explanation": "Avoid neomycin ointment (contact sensitivity).", "objective": "Wound Management · Wound care", "section": "Wound Management"}, {"id": "69", "group": 69, "stem": "Facial sutures → Remove in:", "options": [{"letter": "A", "text": "7–10 days"}, {"letter": "B", "text": "10–14 days"}, {"letter": "C", "text": "3–5 days"}, {"letter": "D", "text": "21 days"}], "answer": "C", "explanation": "Face is shortest (3–5 d); hands and feet are longest (10–14 d).", "objective": "Wound Management · Wound care", "section": "Wound Management"}, {"id": "70", "group": 70, "stem": "Low-tension facial laceration in an anxious toddler → Closure:", "options": [{"letter": "A", "text": "Leave open"}, {"letter": "B", "text": "Staples"}, {"letter": "C", "text": "Tissue adhesive"}, {"letter": "D", "text": "Deep and superficial sutures"}], "answer": "C", "explanation": "Topical anesthetic first; adhesive for low-tension lacerations.", "objective": "Wound Management · Pediatric wounds", "section": "Wound Management"}, {"id": "71", "group": 71, "stem": "Well-appearing 3-week-old with rectal temp 38.2 → Plan:", "options": [{"letter": "A", "text": "Viral panel, discharge if positive"}, {"letter": "B", "text": "Urinalysis only, home if normal"}, {"letter": "C", "text": "Full septic workup with LP, IV antibiotics, admit"}, {"letter": "D", "text": "Antipyretic and recheck tomorrow"}], "answer": "C", "explanation": "≤28 days = high risk regardless of appearance: blood, cath urine, CSF.", "objective": "Pediatric ED · Febrile infant", "section": "Pediatric ED"}, {"id": "72", "group": 72, "stem": "Febrile neonate → Empiric antibiotics:", "options": [{"letter": "A", "text": "Ceftriaxone + azithromycin"}, {"letter": "B", "text": "Vancomycin alone"}, {"letter": "C", "text": "Ampicillin + gentamicin ± acyclovir"}, {"letter": "D", "text": "Amoxicillin-clavulanate"}], "answer": "C", "explanation": "Acyclovir is added when HSV is a concern.", "objective": "Pediatric ED · Febrile infant", "section": "Pediatric ED"}, {"id": "73", "group": 73, "stem": "Ibuprofen → Minimum age:", "options": [{"letter": "A", "text": "12 months"}, {"letter": "B", "text": "2 years"}, {"letter": "C", "text": "6 months"}, {"letter": "D", "text": "2 months"}], "answer": "C", "explanation": "Never under 6 months.", "objective": "Pediatric ED · Antipyretics", "section": "Pediatric ED"}, {"id": "74", "group": 74, "stem": "Aspirin in a febrile child → Risk:", "options": [{"letter": "A", "text": "Reye syndrome"}, {"letter": "B", "text": "Kernicterus"}, {"letter": "C", "text": "Pyloric stenosis"}, {"letter": "D", "text": "Serotonin syndrome"}], "answer": "A", "explanation": "Never give aspirin to children.", "objective": "Pediatric ED · Antipyretics", "section": "Pediatric ED"}, {"id": "75", "group": 75, "stem": "Neonate with sudden bilious vomiting → Diagnosis until proven otherwise:", "options": [{"letter": "A", "text": "Pyloric stenosis"}, {"letter": "B", "text": "Gastroenteritis"}, {"letter": "C", "text": "Reflux"}, {"letter": "D", "text": "Malrotation with volvulus"}], "answer": "D", "explanation": "Bilious = surgical until proven otherwise.", "objective": "Pediatric ED · Vomiting infant", "section": "Pediatric ED"}, {"id": "76", "group": 76, "stem": "Bilious vomiting, hemodynamically unstable → Next step:", "options": [{"letter": "A", "text": "Oral rehydration trial"}, {"letter": "B", "text": "Ultrasound with Doppler"}, {"letter": "C", "text": "Upper GI series"}, {"letter": "D", "text": "Operating room"}], "answer": "D", "explanation": "Unstable → OR. Stable → ultrasound Doppler (whirlpool sign).", "objective": "Pediatric ED · Vomiting infant", "section": "Pediatric ED"}, {"id": "77", "group": 77, "stem": "Malrotation/volvulus → Gold-standard test:", "options": [{"letter": "A", "text": "CT abdomen"}, {"letter": "B", "text": "Air enema"}, {"letter": "C", "text": "Upper GI series"}, {"letter": "D", "text": "Abdominal X-ray"}], "answer": "C", "explanation": "Upper GI is the gold standard; ultrasound Doppler shows the whirlpool sign in a stable child.", "objective": "Pediatric ED · Vomiting infant", "section": "Pediatric ED"}, {"id": "78", "group": 78, "stem": "4-week-old with non-bilious projectile vomiting → Diagnosis:", "options": [{"letter": "A", "text": "Malrotation with volvulus"}, {"letter": "B", "text": "Appendicitis"}, {"letter": "C", "text": "Intussusception"}, {"letter": "D", "text": "Pyloric stenosis"}], "answer": "D", "explanation": "Non-bilious, projectile, age 2–6 weeks.", "objective": "Pediatric ED · Vomiting infant", "section": "Pediatric ED"}, {"id": "79", "group": 79, "stem": "Suspected pyloric stenosis → Tests:", "options": [{"letter": "A", "text": "Air enema"}, {"letter": "B", "text": "Ultrasound + BMP"}, {"letter": "C", "text": "Upper GI + CBC"}, {"letter": "D", "text": "CT abdomen"}], "answer": "B", "explanation": "Admit and correct electrolytes before surgery.", "objective": "Pediatric ED · Vomiting infant", "section": "Pediatric ED"}, {"id": "80", "group": 80, "stem": "Toddler with colicky abdominal pain and currant-jelly stool → First test:", "options": [{"letter": "A", "text": "Stool culture"}, {"letter": "B", "text": "Upper GI series"}, {"letter": "C", "text": "CT abdomen"}, {"letter": "D", "text": "Ultrasound"}], "answer": "D", "explanation": "Intussusception — target sign on ultrasound.", "objective": "Pediatric ED · Intussusception", "section": "Pediatric ED"}, {"id": "81", "group": 81, "stem": "Intussusception confirmed → Diagnostic and therapeutic:", "options": [{"letter": "A", "text": "Nasogastric lavage"}, {"letter": "B", "text": "Upper GI series"}, {"letter": "C", "text": "Air or hydrostatic enema"}, {"letter": "D", "text": "Oral rehydration"}], "answer": "C", "explanation": "The enema both confirms and reduces it.", "objective": "Pediatric ED · Intussusception", "section": "Pediatric ED"}, {"id": "82", "group": 82, "stem": "Mild-to-moderate dehydration from gastroenteritis → Treatment:", "options": [{"letter": "A", "text": "Admit for IV fluids"}, {"letter": "B", "text": "20 mL/kg IV bolus"}, {"letter": "C", "text": "Oral rehydration + ondansetron"}, {"letter": "D", "text": "Antibiotics"}], "answer": "C", "explanation": "ORS 50–100 mL/kg over 4 h. Check a glucose.", "objective": "Pediatric ED · Dehydration", "section": "Pediatric ED"}, {"id": "83", "group": 83, "stem": "Child with ≥10% dehydration and poor perfusion → Treatment:", "options": [{"letter": "A", "text": "Oral rehydration only"}, {"letter": "B", "text": "5 mL/kg IV bolus"}, {"letter": "C", "text": "20 mL/kg IV or IO bolus"}, {"letter": "D", "text": "Ondansetron and discharge"}], "answer": "C", "explanation": "Severe = ≥10%. Hypotension is a late finding.", "objective": "Pediatric ED · Dehydration", "section": "Pediatric ED"}, {"id": "84", "group": 84, "stem": "Tachycardic, mottled child with a normal blood pressure → Interpretation:", "options": [{"letter": "A", "text": "Anxiety — observe only"}, {"letter": "B", "text": "Not in shock"}, {"letter": "C", "text": "Wait for hypotension to confirm"}, {"letter": "D", "text": "Compensated shock — treat now"}], "answer": "D", "explanation": "Tachycardia is the compensation; hypotension is very late. Don't wait for BP to fall.", "objective": "Pediatric ED · Pediatric shock", "section": "Pediatric ED"}, {"id": "85", "group": 85, "stem": "Septic child, cold extremities, delayed cap refill after fluids → Pressor:", "options": [{"letter": "A", "text": "Epinephrine"}, {"letter": "B", "text": "Phenylephrine"}, {"letter": "C", "text": "Norepinephrine"}, {"letter": "D", "text": "Vasopressin"}], "answer": "A", "explanation": "Cold shock → epinephrine; warm shock → norepinephrine.", "objective": "Pediatric ED · Pediatric shock", "section": "Pediatric ED"}, {"id": "86", "group": 86, "stem": "Pediatric Assessment Triangle → Components:", "options": [{"letter": "A", "text": "Eye opening, verbal response, motor response"}, {"letter": "B", "text": "Airway, breathing, disability, exposure"}, {"letter": "C", "text": "Heart rate, blood pressure, temperature"}, {"letter": "D", "text": "Appearance, work of breathing, circulation to skin"}], "answer": "D", "explanation": "Abnormal appearance + abnormal circulation = shock.", "objective": "Pediatric ED · Pediatric assessment", "section": "Pediatric ED"}, {"id": "87", "group": 87, "stem": "Barky cough and inspiratory stridor → Treatment:", "options": [{"letter": "A", "text": "Dexamethasone"}, {"letter": "B", "text": "Suction only"}, {"letter": "C", "text": "Albuterol"}, {"letter": "D", "text": "Amoxicillin"}], "answer": "A", "explanation": "Croup. Stridor at rest → admit.", "objective": "Pediatric ED · Respiratory", "section": "Pediatric ED"}, {"id": "88", "group": 88, "stem": "Infant under 2 with wheezes and crackles after a URI → Treatment:", "options": [{"letter": "A", "text": "Albuterol and steroids"}, {"letter": "B", "text": "Dexamethasone and racemic epinephrine"}, {"letter": "C", "text": "Antibiotics"}, {"letter": "D", "text": "Nasal suction and supportive care"}], "answer": "D", "explanation": "Bronchiolitis is a clinical diagnosis; routine bronchodilators, steroids, antibiotics, and CXR are not indicated.", "objective": "Pediatric ED · Respiratory", "section": "Pediatric ED"}, {"id": "89", "group": 89, "stem": "Bronchiolitis → Reason to admit:", "options": [{"letter": "A", "text": "Wheezing on exam"}, {"letter": "B", "text": "Low-grade fever"}, {"letter": "C", "text": "Hypoxia or apnea"}, {"letter": "D", "text": "Positive RSV test"}], "answer": "C", "explanation": "Admit for hypoxia/apnea.", "objective": "Pediatric ED · Respiratory", "section": "Pediatric ED"}, {"id": "90", "group": 90, "stem": "Swallowed disc on X-ray with a halo / double-ring sign → Action:", "options": [{"letter": "A", "text": "Emergent removal"}, {"letter": "B", "text": "Activated charcoal"}, {"letter": "C", "text": "Repeat X-ray in 24 h"}, {"letter": "D", "text": "Observe for passage"}], "answer": "A", "explanation": "Button battery — full-thickness burn in about 2 hours. A coin has no double ring.", "objective": "Pediatric ED · Ingestions", "section": "Pediatric ED"}, {"id": "91", "group": 91, "stem": "Caustic or hydrocarbon ingestion → Activated charcoal:", "options": [{"letter": "A", "text": "Give after lavage"}, {"letter": "B", "text": "Contraindicated"}, {"letter": "C", "text": "Give within 1 hour"}, {"letter": "D", "text": "Give with sorbitol"}], "answer": "B", "explanation": "Charcoal is for select ingestions within 1 hour — never caustics or hydrocarbons.", "objective": "Pediatric ED · Ingestions", "section": "Pediatric ED"}, {"id": "92", "group": 92, "stem": "Unknown ingestion → Levels to send on every patient:", "options": [{"letter": "A", "text": "Digoxin and lithium"}, {"letter": "B", "text": "Ethanol only"}, {"letter": "C", "text": "Acetaminophen and salicylate"}, {"letter": "D", "text": "Iron and lead"}], "answer": "C", "explanation": "Plus ECG; call Poison Control. Asymptomatic ingestions are observed 4–6 hours.", "objective": "Pediatric ED · Ingestions", "section": "Pediatric ED"}, {"id": "93", "group": 93, "stem": "Iron overdose → Antidote:", "options": [{"letter": "A", "text": "N-acetylcysteine"}, {"letter": "B", "text": "Naloxone"}, {"letter": "C", "text": "Flumazenil"}, {"letter": "D", "text": "Deferoxamine"}], "answer": "D", "explanation": "Acetaminophen → N-acetylcysteine.", "objective": "Pediatric ED · Ingestions", "section": "Pediatric ED"}, {"id": "94", "group": 94, "stem": "Alkali ingestion compared with acid → Injury:", "options": [{"letter": "A", "text": "Liquefaction necrosis — deeper"}, {"letter": "B", "text": "Coagulation necrosis — superficial"}, {"letter": "C", "text": "No mucosal injury"}, {"letter": "D", "text": "Injury limited to the stomach"}], "answer": "A", "explanation": "Alkali = liquefaction, deeper and worse; acid = coagulation.", "objective": "Pediatric ED · Ingestions", "section": "Pediatric ED"}, {"id": "95", "group": 95, "stem": "Bruising in a non-mobile infant with a changing history → Workup:", "options": [{"letter": "A", "text": "Reassurance and discharge"}, {"letter": "B", "text": "Outpatient pediatric follow-up"}, {"letter": "C", "text": "Coagulation studies only"}, {"letter": "D", "text": "Skeletal survey, CT head, ophthalmology exam"}], "answer": "D", "explanation": "Then social work and a mandated report.", "objective": "Pediatric ED · Non-accidental trauma", "section": "Pediatric ED"}, {"id": "96", "group": 96, "stem": "Reproductive-age woman with pelvic pain → First test:", "options": [{"letter": "A", "text": "hCG"}, {"letter": "B", "text": "Urinalysis alone"}, {"letter": "C", "text": "CT abdomen/pelvis"}, {"letter": "D", "text": "Pelvic MRI"}], "answer": "A", "explanation": "Pregnant until proven otherwise — then transvaginal ultrasound.", "objective": "GYN Emergencies · Pelvic pain", "section": "GYN Emergencies"}, {"id": "97", "group": 97, "stem": "Sexually active woman, pelvic pain, cervical motion tenderness → Management:", "options": [{"letter": "A", "text": "Reassure if afebrile"}, {"letter": "B", "text": "CT before any treatment"}, {"letter": "C", "text": "Treat empirically for PID"}, {"letter": "D", "text": "Wait for cultures"}], "answer": "C", "explanation": "Minimum criteria: CMT or uterine or adnexal tenderness.", "objective": "GYN Emergencies · PID", "section": "GYN Emergencies"}, {"id": "98", "group": 98, "stem": "Outpatient PID → Regimen:", "options": [{"letter": "A", "text": "Fluconazole + metronidazole"}, {"letter": "B", "text": "Ciprofloxacin alone"}, {"letter": "C", "text": "Azithromycin single dose"}, {"letter": "D", "text": "Ceftriaxone IM + doxycycline + metronidazole"}], "answer": "D", "explanation": "Doxycycline and metronidazole for 14 days; recheck in 48–72 hours.", "objective": "GYN Emergencies · PID", "section": "GYN Emergencies"}, {"id": "99", "group": 99, "stem": "PID in a pregnant patient → Disposition:", "options": [{"letter": "A", "text": "Admit"}, {"letter": "B", "text": "Outpatient doxycycline"}, {"letter": "C", "text": "Outpatient ciprofloxacin"}, {"letter": "D", "text": "Discharge, GYN in 2 weeks"}], "answer": "A", "explanation": "Admit if pregnant, severe, failing oral therapy, or TOA.", "objective": "GYN Emergencies · PID", "section": "GYN Emergencies"}, {"id": "100", "group": 100, "stem": "PID with an adnexal mass, suspected tubo-ovarian abscess → Test of choice:", "options": [{"letter": "A", "text": "Ultrasound"}, {"letter": "B", "text": "CT with contrast"}, {"letter": "C", "text": "MRI"}, {"letter": "D", "text": "Diagnostic laparoscopy first"}], "answer": "A", "explanation": "Admit at least 24 hours on IV antibiotics.", "objective": "GYN Emergencies · Tubo-ovarian abscess", "section": "GYN Emergencies"}, {"id": "101", "group": 101, "stem": "Tubo-ovarian abscess larger than 7 cm → Management:", "options": [{"letter": "A", "text": "IV antibiotics alone"}, {"letter": "B", "text": "Oral antibiotics at home"}, {"letter": "C", "text": "Drainage or surgery"}, {"letter": "D", "text": "Observation"}], "answer": "C", "explanation": "<7 cm: IV antibiotics. >7 cm or no response in about 4 days: drain.", "objective": "GYN Emergencies · Tubo-ovarian abscess", "section": "GYN Emergencies"}, {"id": "102", "group": 102, "stem": "Sudden unilateral pelvic pain, vomiting, adnexal mass → Diagnosis:", "options": [{"letter": "A", "text": "Ovarian torsion"}, {"letter": "B", "text": "Ruptured ovarian cyst"}, {"letter": "C", "text": "Tubo-ovarian abscess"}, {"letter": "D", "text": "PID"}], "answer": "A", "explanation": "Pain + vomiting + mass. Goes to the OR.", "objective": "GYN Emergencies · Ovarian torsion", "section": "GYN Emergencies"}, {"id": "103", "group": 103, "stem": "Suspected torsion, Doppler shows flow → Interpretation:", "options": [{"letter": "A", "text": "Confirms ruptured cyst"}, {"letter": "B", "text": "Does not rule out torsion"}, {"letter": "C", "text": "Confirms PID"}, {"letter": "D", "text": "Torsion excluded"}], "answer": "B", "explanation": "Normal Doppler flow ≠ rule-out; laparoscopy confirms.", "objective": "GYN Emergencies · Ovarian torsion", "section": "GYN Emergencies"}, {"id": "104", "group": 104, "stem": "Sudden pelvic pain after intercourse, free fluid on ultrasound, hCG negative → Diagnosis:", "options": [{"letter": "A", "text": "Tubo-ovarian abscess"}, {"letter": "B", "text": "Ruptured ovarian cyst"}, {"letter": "C", "text": "Ectopic pregnancy"}, {"letter": "D", "text": "Ovarian torsion"}], "answer": "B", "explanation": "Post-exercise/sex onset + free fluid. A hemorrhagic cyst can still bleed significantly.", "objective": "GYN Emergencies · Ovarian cyst", "section": "GYN Emergencies"}, {"id": "105", "group": 105, "stem": "Fishy odor, clue cells → Diagnosis and treatment:", "options": [{"letter": "A", "text": "Gonorrhea — ceftriaxone"}, {"letter": "B", "text": "Bacterial vaginosis — metronidazole"}, {"letter": "C", "text": "Trichomoniasis — fluconazole"}, {"letter": "D", "text": "Candidiasis — fluconazole"}], "answer": "B", "explanation": "Clindamycin cream is the alternative.", "objective": "GYN Emergencies · Vaginitis", "section": "GYN Emergencies"}, {"id": "106", "group": 106, "stem": "Green frothy discharge, motile organisms on wet mount → Treatment:", "options": [{"letter": "A", "text": "Fluconazole"}, {"letter": "B", "text": "Metronidazole + treat the partner"}, {"letter": "C", "text": "Benzathine penicillin"}, {"letter": "D", "text": "Clindamycin cream only"}], "answer": "B", "explanation": "Trichomoniasis is an STI — partner treatment.", "objective": "GYN Emergencies · Vaginitis", "section": "GYN Emergencies"}, {"id": "107", "group": 107, "stem": "Thick curd-like discharge, hyphae on KOH → Treatment:", "options": [{"letter": "A", "text": "Doxycycline"}, {"letter": "B", "text": "Ceftriaxone"}, {"letter": "C", "text": "Metronidazole"}, {"letter": "D", "text": "Fluconazole"}], "answer": "D", "explanation": "Candida — fluconazole or clotrimazole.", "objective": "GYN Emergencies · Vaginitis", "section": "GYN Emergencies"}, {"id": "108", "group": 108, "stem": "Syphilis → Treatment:", "options": [{"letter": "A", "text": "Benzathine penicillin G"}, {"letter": "B", "text": "Doxycycline + metronidazole"}, {"letter": "C", "text": "Valacyclovir"}, {"letter": "D", "text": "Azithromycin single dose"}], "answer": "A", "explanation": "Chancroid → azithromycin or ceftriaxone; HSV → valacyclovir.", "objective": "GYN Emergencies · Genital ulcers", "section": "GYN Emergencies"}, {"id": "109", "group": 109, "stem": "Gonorrhea → Never treat with:", "options": [{"letter": "A", "text": "Intramuscular therapy"}, {"letter": "B", "text": "Ceftriaxone"}, {"letter": "C", "text": "Fluoroquinolones"}, {"letter": "D", "text": "Cephalosporins"}], "answer": "C", "explanation": "Resistance — ceftriaxone is the drug.", "objective": "GYN Emergencies · STI treatment", "section": "GYN Emergencies"}, {"id": "110", "group": 110, "stem": "Lactating woman with a fluctuant breast mass → Management:", "options": [{"letter": "A", "text": "Stop breastfeeding and withhold antibiotics"}, {"letter": "B", "text": "Mammogram first, then decide on treatment"}, {"letter": "C", "text": "Oral fluconazole and warm compresses"}, {"letter": "D", "text": "Ultrasound-guided drainage + antistaph antibiotic"}], "answer": "D", "explanation": "Mastitis: antistaph penicillin or cephalosporin; abscess adds drainage.", "objective": "GYN Emergencies · Breast", "section": "GYN Emergencies"}, {"id": "111", "group": 111, "stem": "Breastfeeding mother of a 3-week-old needs MRSA coverage → Avoid:", "options": [{"letter": "A", "text": "Dicloxacillin"}, {"letter": "B", "text": "Clindamycin"}, {"letter": "C", "text": "Cephalexin"}, {"letter": "D", "text": "TMP-SMX"}], "answer": "D", "explanation": "TMP-SMX is avoided when the nursing infant is under 2 months.", "objective": "GYN Emergencies · Breast", "section": "GYN Emergencies"}, {"id": "112", "group": 112, "stem": "Sexual assault patient → ED offers:", "options": [{"letter": "A", "text": "Pregnancy test in 6 weeks only"}, {"letter": "B", "text": "Referral without treatment"}, {"letter": "C", "text": "Emergency contraception + STI prophylaxis"}, {"letter": "D", "text": "Antibiotics only if symptomatic"}], "answer": "C", "explanation": "Plus chain of custody, careful documentation, and a safe discharge plan.", "objective": "GYN Emergencies · Sexual assault", "section": "GYN Emergencies"}, {"id": "113", "group": 113, "stem": "Child with a penetrating hymenal injury → Think:", "options": [{"letter": "A", "text": "Straddle injury"}, {"letter": "B", "text": "Normal variant"}, {"letter": "C", "text": "Foreign body"}, {"letter": "D", "text": "Sexual assault"}], "answer": "D", "explanation": "Straddle injuries are common under 14 but are not penetrating.", "objective": "GYN Emergencies · Pediatric GYN", "section": "GYN Emergencies"}, {"id": "114", "group": 114, "stem": "Heavy vaginal bleeding, tachycardic and hypotensive → Consult:", "options": [{"letter": "A", "text": "GYN clinic next week"}, {"letter": "B", "text": "GYN now"}, {"letter": "C", "text": "Primary care"}, {"letter": "D", "text": "No consult — iron supplement"}], "answer": "B", "explanation": "Unstable bleeding → emergent GYN. Stable abnormal uterine bleeding → GYN follow-up.", "objective": "GYN Emergencies · Disposition", "section": "GYN Emergencies"}, {"id": "115", "group": 115, "stem": "hCG above the discriminatory zone, empty uterus on transvaginal ultrasound → Diagnosis:", "options": [{"letter": "A", "text": "Ectopic until proven otherwise"}, {"letter": "B", "text": "Normal early pregnancy"}, {"letter": "C", "text": "Molar pregnancy"}, {"letter": "D", "text": "Completed miscarriage"}], "answer": "A", "explanation": "Above the zone an intrauterine pregnancy should be visible.", "objective": "OB Emergencies · Ectopic pregnancy", "section": "OB Emergencies"}, {"id": "116", "group": 116, "stem": "Positive hCG, hypotension, free fluid in the pelvis → Disposition:", "options": [{"letter": "A", "text": "Repeat hCG in 48 h"}, {"letter": "B", "text": "Operating room"}, {"letter": "C", "text": "Discharge with OB follow-up"}, {"letter": "D", "text": "Methotrexate"}], "answer": "B", "explanation": "Ruptured ectopic — resuscitate and call GYN for surgery.", "objective": "OB Emergencies · Ectopic pregnancy", "section": "OB Emergencies"}, {"id": "117", "group": 117, "stem": "Stable, unruptured ectopic under 3.5–4 cm with hCG <10,000 → Treatment:", "options": [{"letter": "A", "text": "Magnesium sulfate"}, {"letter": "B", "text": "Methotrexate"}, {"letter": "C", "text": "Misoprostol"}, {"letter": "D", "text": "Emergent laparotomy"}], "answer": "B", "explanation": "Medical management is for the stable, small, unruptured ectopic.", "objective": "OB Emergencies · Ectopic pregnancy", "section": "OB Emergencies"}, {"id": "118", "group": 118, "stem": "After methotrexate → hCG rechecked on:", "options": [{"letter": "A", "text": "Days 4 and 7"}, {"letter": "B", "text": "Days 1 and 2"}, {"letter": "C", "text": "Day 30 only"}, {"letter": "D", "text": "Day 14 only"}], "answer": "A", "explanation": "A fall of less than 15% from day 4 to day 7 → repeat the dose.", "objective": "OB Emergencies · Ectopic pregnancy", "section": "OB Emergencies"}, {"id": "119", "group": 119, "stem": "Fertility treatment, intrauterine pregnancy seen, severe unilateral pain → Don't miss:", "options": [{"letter": "A", "text": "Heterotopic pregnancy"}, {"letter": "B", "text": "Hyperemesis gravidarum"}, {"letter": "C", "text": "Placenta previa"}, {"letter": "D", "text": "Molar pregnancy"}], "answer": "A", "explanation": "An IUP doesn't exclude an ectopic after fertility medications.", "objective": "OB Emergencies · Ectopic pregnancy", "section": "OB Emergencies"}, {"id": "120", "group": 120, "stem": "Early pregnancy bleeding → Lab that must not be forgotten:", "options": [{"letter": "A", "text": "Type and Rh"}, {"letter": "B", "text": "Blood cultures"}, {"letter": "C", "text": "Lipase"}, {"letter": "D", "text": "TSH"}], "answer": "A", "explanation": "With CBC, quantitative hCG, transvaginal ultrasound, UA, and pelvic exam.", "objective": "OB Emergencies · Early pregnancy bleeding", "section": "OB Emergencies"}, {"id": "121", "group": 121, "stem": "Rh-negative pregnant patient with bleeding or trauma → Give:", "options": [{"letter": "A", "text": "Methotrexate"}, {"letter": "B", "text": "RhoGAM"}, {"letter": "C", "text": "Misoprostol"}, {"letter": "D", "text": "Tranexamic acid"}], "answer": "B", "explanation": "An 'every time' check in pregnancy bleeding and trauma.", "objective": "OB Emergencies · Early pregnancy bleeding", "section": "OB Emergencies"}, {"id": "122", "group": 122, "stem": "First-trimester bleeding, cervical os closed, live IUP → Diagnosis:", "options": [{"letter": "A", "text": "Ectopic pregnancy"}, {"letter": "B", "text": "Inevitable abortion"}, {"letter": "C", "text": "Threatened abortion"}, {"letter": "D", "text": "Incomplete abortion"}], "answer": "C", "explanation": "Os closed = threatened (or complete/missed). Home with OB hCG/ultrasound in 48 h.", "objective": "OB Emergencies · Miscarriage", "section": "OB Emergencies"}, {"id": "123", "group": 123, "stem": "First-trimester bleeding, cervical os open → Diagnosis:", "options": [{"letter": "A", "text": "Inevitable or incomplete abortion"}, {"letter": "B", "text": "Complete abortion"}, {"letter": "C", "text": "Threatened abortion"}, {"letter": "D", "text": "Missed abortion"}], "answer": "A", "explanation": "The os is the splitter.", "objective": "OB Emergencies · Miscarriage", "section": "OB Emergencies"}, {"id": "124", "group": 124, "stem": "Miscarriage under 12 weeks, medical management → Drug:", "options": [{"letter": "A", "text": "Methotrexate"}, {"letter": "B", "text": "Magnesium sulfate"}, {"letter": "C", "text": "Oxytocin"}, {"letter": "D", "text": "Misoprostol"}], "answer": "D", "explanation": "Over 12 weeks → D&C.", "objective": "OB Emergencies · Miscarriage", "section": "OB Emergencies"}, {"id": "125", "group": 125, "stem": "Third trimester, painless bright-red bleeding → Diagnosis:", "options": [{"letter": "A", "text": "Placenta previa"}, {"letter": "B", "text": "Placental abruption"}, {"letter": "C", "text": "Uterine rupture"}, {"letter": "D", "text": "Bloody show"}], "answer": "A", "explanation": "Previa = painless; abruption = painful with a rigid uterus.", "objective": "OB Emergencies · Late pregnancy bleeding", "section": "OB Emergencies"}, {"id": "126", "group": 126, "stem": "Late pregnancy bleeding, placenta location unknown → Do NOT:", "options": [{"letter": "A", "text": "Call OB"}, {"letter": "B", "text": "Obtain an ultrasound"}, {"letter": "C", "text": "Perform a digital cervical exam"}, {"letter": "D", "text": "Start fetal monitoring"}], "answer": "C", "explanation": "Ultrasound for placental location first.", "objective": "OB Emergencies · Late pregnancy bleeding", "section": "OB Emergencies"}, {"id": "127", "group": 127, "stem": "Third trimester, painful bleeding, rigid tender uterus → Diagnosis:", "options": [{"letter": "A", "text": "Uterine rupture"}, {"letter": "B", "text": "Placenta previa"}, {"letter": "C", "text": "Placental abruption"}, {"letter": "D", "text": "Preterm labor"}], "answer": "C", "explanation": "Painful + rigid uterus; think trauma and hypertension.", "objective": "OB Emergencies · Late pregnancy bleeding", "section": "OB Emergencies"}, {"id": "128", "group": 128, "stem": "Prior C-section, sudden pain in labor, contractions stop, loss of fetal station → Diagnosis:", "options": [{"letter": "A", "text": "Placental abruption"}, {"letter": "B", "text": "Placenta previa"}, {"letter": "C", "text": "PPROM"}, {"letter": "D", "text": "Uterine rupture"}], "answer": "D", "explanation": "Goes to the OR.", "objective": "OB Emergencies · Late pregnancy bleeding", "section": "OB Emergencies"}, {"id": "129", "group": 129, "stem": "BP 150/95 at 30 weeks with proteinuria → Diagnosis:", "options": [{"letter": "A", "text": "Eclampsia"}, {"letter": "B", "text": "HELLP syndrome"}, {"letter": "C", "text": "Chronic hypertension"}, {"letter": "D", "text": "Preeclampsia"}], "answer": "D", "explanation": "≥140/90 after 20 weeks + proteinuria or organ dysfunction.", "objective": "OB Emergencies · Hypertensive disorders", "section": "OB Emergencies"}, {"id": "130", "group": 130, "stem": "Preeclampsia can occur up to → How long after delivery:", "options": [{"letter": "A", "text": "1 week postpartum"}, {"letter": "B", "text": "24 hours postpartum"}, {"letter": "C", "text": "6 months postpartum"}, {"letter": "D", "text": "4 weeks postpartum"}], "answer": "D", "explanation": "A postpartum headache with hypertension is still preeclampsia.", "objective": "OB Emergencies · Hypertensive disorders", "section": "OB Emergencies"}, {"id": "131", "group": 131, "stem": "Pregnant patient with hypertension has a seizure → Drug:", "options": [{"letter": "A", "text": "Phenytoin"}, {"letter": "B", "text": "Lorazepam alone"}, {"letter": "C", "text": "Magnesium sulfate"}, {"letter": "D", "text": "Levetiracetam"}], "answer": "C", "explanation": "Eclampsia — magnesium 4 g IV then 2 g/h; standard anticonvulsants are not first-line.", "objective": "OB Emergencies · Hypertensive disorders", "section": "OB Emergencies"}, {"id": "132", "group": 132, "stem": "Preeclampsia with hemolysis, elevated liver enzymes, low platelets → Name:", "options": [{"letter": "A", "text": "Hyperemesis"}, {"letter": "B", "text": "Acute fatty liver"}, {"letter": "C", "text": "HELLP syndrome"}, {"letter": "D", "text": "Eclampsia"}], "answer": "C", "explanation": "Hemolysis, Elevated Liver enzymes, Low Platelets.", "objective": "OB Emergencies · Hypertensive disorders", "section": "OB Emergencies"}, {"id": "133", "group": 133, "stem": "Severe hypertension in pregnancy → Antihypertensives:", "options": [{"letter": "A", "text": "Nitroprusside first"}, {"letter": "B", "text": "Hydrochlorothiazide"}, {"letter": "C", "text": "Lisinopril or losartan"}, {"letter": "D", "text": "Labetalol, hydralazine, or nifedipine"}], "answer": "D", "explanation": "Lower the pressure slowly.", "objective": "OB Emergencies · Hypertensive disorders", "section": "OB Emergencies"}, {"id": "134", "group": 134, "stem": "Severe vomiting, very high hCG, uterus larger than dates, snowstorm ultrasound → Diagnosis:", "options": [{"letter": "A", "text": "Twin gestation"}, {"letter": "B", "text": "Ectopic pregnancy"}, {"letter": "C", "text": "Hyperemesis gravidarum"}, {"letter": "D", "text": "Molar pregnancy"}], "answer": "D", "explanation": "Hyperemesis has none of the three: very high hCG, large uterus, snowstorm.", "objective": "OB Emergencies · Molar pregnancy", "section": "OB Emergencies"}, {"id": "135", "group": 135, "stem": "Hyperemesis gravidarum with ketonuria → ED treatment:", "options": [{"letter": "A", "text": "Normal saline restriction"}, {"letter": "B", "text": "D5LR + antiemetic"}, {"letter": "C", "text": "Magnesium sulfate"}, {"letter": "D", "text": "Oral fluids only"}], "answer": "B", "explanation": "Metoclopramide (or ondansetron); Diclegis outpatient. Admit if failing PO.", "objective": "OB Emergencies · Hyperemesis", "section": "OB Emergencies"}, {"id": "136", "group": 136, "stem": "Postpartum hemorrhage → Tranexamic acid:", "options": [{"letter": "A", "text": "1 g IV within 3 hours of birth"}, {"letter": "B", "text": "10 g IV over 8 hours"}, {"letter": "C", "text": "Contraindicated postpartum"}, {"letter": "D", "text": "1 g IV only after 24 hours"}], "answer": "A", "explanation": "Tachycardia and hypotension are late — perfusion beats pressure.", "objective": "OB Emergencies · Postpartum hemorrhage", "section": "OB Emergencies"}, {"id": "137", "group": 137, "stem": "Minor car crash at 28 weeks, patient feels fine → Disposition:", "options": [{"letter": "A", "text": "CT only, then home"}, {"letter": "B", "text": "4–6 hours of fetal monitoring"}, {"letter": "C", "text": "Outpatient OB in 1 week"}, {"letter": "D", "text": "Discharge if exam is normal"}], "answer": "B", "explanation": "Any trauma beyond 20 weeks → L&D monitoring for abruption and uterine rupture.", "objective": "OB Emergencies · Trauma in pregnancy", "section": "OB Emergencies"}, {"id": "138", "group": 138, "stem": "Hypotensive pregnant trauma patient, supine → Position:", "options": [{"letter": "A", "text": "Trendelenburg"}, {"letter": "B", "text": "Left lateral tilt"}, {"letter": "C", "text": "Reverse Trendelenburg"}, {"letter": "D", "text": "Prone"}], "answer": "B", "explanation": "Takes the uterus off the vena cava. Mother first.", "objective": "OB Emergencies · Trauma in pregnancy", "section": "OB Emergencies"}, {"id": "139", "group": 139, "stem": "Preterm premature rupture of membranes → Treatment:", "options": [{"letter": "A", "text": "Antibiotics, corticosteroids, magnesium"}, {"letter": "B", "text": "Methotrexate"}, {"letter": "C", "text": "Misoprostol"}, {"letter": "D", "text": "Immediate digital exam and discharge"}], "answer": "A", "explanation": "Admit to L&D; avoid digital cervical exams.", "objective": "OB Emergencies · PPROM", "section": "OB Emergencies"}, {"id": "140", "group": 140, "stem": "Threatened abortion discharge → Return for:", "options": [{"letter": "A", "text": "Breast tenderness and mild fatigue"}, {"letter": "B", "text": "Urinary frequency without dysuria"}, {"letter": "C", "text": "Unilateral pain, heavy bleeding, or syncope"}, {"letter": "D", "text": "Mild nausea without vomiting or pain"}], "answer": "C", "explanation": "Shoulder pain too — these are the signs of a ruptured ectopic.", "objective": "OB Emergencies · Discharge teaching", "section": "OB Emergencies"}, {"id": "141", "group": 141, "stem": "Altered mental status → First test:", "options": [{"letter": "A", "text": "CT head"}, {"letter": "B", "text": "Fingerstick glucose"}, {"letter": "C", "text": "Lumbar puncture"}, {"letter": "D", "text": "Ammonia level"}], "answer": "B", "explanation": "Glucose is a vital sign — check the reversibles before diagnosing.", "objective": "Altered Mental Status · Initial approach", "section": "Altered Mental Status"}, {"id": "142", "group": 142, "stem": "Coma cocktail → Contents:", "options": [{"letter": "A", "text": "Flumazenil, naloxone, dextrose"}, {"letter": "B", "text": "Lorazepam, thiamine, folate"}, {"letter": "C", "text": "Dextrose, naloxone, thiamine"}, {"letter": "D", "text": "Dextrose, insulin, bicarbonate"}], "answer": "C", "explanation": "No flumazenil.", "objective": "Altered Mental Status · Initial approach", "section": "Altered Mental Status"}, {"id": "143", "group": 143, "stem": "Unresponsive, pinpoint pupils, respiratory rate 6 → Give:", "options": [{"letter": "A", "text": "Naloxone"}, {"letter": "B", "text": "Flumazenil"}, {"letter": "C", "text": "Atropine"}, {"letter": "D", "text": "Physostigmine"}], "answer": "A", "explanation": "0.4 mg, up to 2 mg.", "objective": "Altered Mental Status · Initial approach", "section": "Altered Mental Status"}, {"id": "144", "group": 144, "stem": "Undifferentiated coma → Drug to avoid:", "options": [{"letter": "A", "text": "Flumazenil"}, {"letter": "B", "text": "Naloxone"}, {"letter": "C", "text": "Dextrose"}, {"letter": "D", "text": "Thiamine"}], "answer": "A", "explanation": "Can precipitate seizures; rarely used even for known benzodiazepines.", "objective": "Altered Mental Status · Initial approach", "section": "Altered Mental Status"}, {"id": "145", "group": 145, "stem": "Head injury with GCS 6 → Action:", "options": [{"letter": "A", "text": "Non-rebreather only"}, {"letter": "B", "text": "Intubate"}, {"letter": "C", "text": "CT first, airway later"}, {"letter": "D", "text": "Nasal cannula and observe"}], "answer": "B", "explanation": "GCS 8 or less — protect the airway.", "objective": "Altered Mental Status · Airway", "section": "Altered Mental Status"}, {"id": "146", "group": 146, "stem": "Decorticate (flexor) posturing → GCS motor score:", "options": [{"letter": "A", "text": "2"}, {"letter": "B", "text": "1"}, {"letter": "C", "text": "3"}, {"letter": "D", "text": "4"}], "answer": "C", "explanation": "Decorticate 3, decerebrate 2. E4 V5 M6; 3–8 is severe.", "objective": "Altered Mental Status · Glasgow Coma Scale", "section": "Altered Mental Status"}, {"id": "147", "group": 147, "stem": "Fever, neck stiffness, confusion; CT will delay the LP → Next step:", "options": [{"letter": "A", "text": "LP first, treat if cloudy"}, {"letter": "B", "text": "Antipyretic and observe"}, {"letter": "C", "text": "Wait for CT, then LP, then treat"}, {"letter": "D", "text": "Dexamethasone + antibiotics now"}], "answer": "D", "explanation": "Never delay treatment for imaging or LP.", "objective": "Altered Mental Status · Meningitis", "section": "Altered Mental Status"}, {"id": "148", "group": 148, "stem": "Bacterial meningitis → Empiric regimen:", "options": [{"letter": "A", "text": "Ampicillin + gentamicin"}, {"letter": "B", "text": "Piperacillin-tazobactam alone"}, {"letter": "C", "text": "Doxycycline + metronidazole"}, {"letter": "D", "text": "Ceftriaxone + vancomycin + dexamethasone"}], "answer": "D", "explanation": "± ampicillin for Listeria, ± acyclovir for HSV.", "objective": "Altered Mental Status · Meningitis", "section": "Altered Mental Status"}, {"id": "149", "group": 149, "stem": "Suspected meningitis with papilledema or a focal deficit → Before LP:", "options": [{"letter": "A", "text": "EEG"}, {"letter": "B", "text": "MRI spine"}, {"letter": "C", "text": "Nothing — proceed to LP"}, {"letter": "D", "text": "CT head"}], "answer": "D", "explanation": "CT first if focal deficit, papilledema, seizure, or immunocompromised — antibiotics are already running.", "objective": "Altered Mental Status · Meningitis", "section": "Altered Mental Status"}, {"id": "150", "group": 150, "stem": "Thrombolytic window is measured from → Starting point:", "options": [{"letter": "A", "text": "Time the family found the patient"}, {"letter": "B", "text": "Time of the CT scan"}, {"letter": "C", "text": "ED arrival time"}, {"letter": "D", "text": "Last known well"}], "answer": "D", "explanation": "4.5 hours from last known well — ask who last saw them normal.", "objective": "Altered Mental Status · Stroke", "section": "Altered Mental Status"}, {"id": "151", "group": 151, "stem": "Seizing patient with sodium 112 → Treatment:", "options": [{"letter": "A", "text": "3% saline 100 mL boluses"}, {"letter": "B", "text": "Normal saline wide open"}, {"letter": "C", "text": "Fluid restriction only"}, {"letter": "D", "text": "D5W infusion"}], "answer": "A", "explanation": "Raise sodium 4–6 mEq/L acutely.", "objective": "Altered Mental Status · Hyponatremia", "section": "Altered Mental Status"}, {"id": "152", "group": 152, "stem": "Sodium corrected faster than 10–12 mEq/L per day → Complication:", "options": [{"letter": "A", "text": "Cerebral edema"}, {"letter": "B", "text": "Seizures from hypernatremia"}, {"letter": "C", "text": "Osmotic demyelination"}, {"letter": "D", "text": "Wernicke encephalopathy"}], "answer": "C", "explanation": "Never exceed 10–12 mEq/L/day.", "objective": "Altered Mental Status · Hyponatremia", "section": "Altered Mental Status"}, {"id": "153", "group": 153, "stem": "Wernicke encephalopathy → Treatment:", "options": [{"letter": "A", "text": "Lactulose"}, {"letter": "B", "text": "Folate"}, {"letter": "C", "text": "Dextrose alone"}, {"letter": "D", "text": "Thiamine"}], "answer": "D", "explanation": "Thiamine 100 mg is part of the coma cocktail.", "objective": "Altered Mental Status · Wernicke", "section": "Altered Mental Status"}, {"id": "154", "group": 154, "stem": "Fever, agitation, tachycardia from thyroid storm → Treatment:", "options": [{"letter": "A", "text": "Propranolol + PTU or methimazole + steroid"}, {"letter": "B", "text": "IV levothyroxine + steroid"}, {"letter": "C", "text": "Cyproheptadine"}, {"letter": "D", "text": "Dantrolene"}], "answer": "A", "explanation": "Myxedema coma is the opposite: IV levothyroxine.", "objective": "Altered Mental Status · Endocrine causes", "section": "Altered Mental Status"}, {"id": "155", "group": 155, "stem": "Hypothermic, bradycardic, comatose hypothyroid patient → Treatment:", "options": [{"letter": "A", "text": "Propranolol"}, {"letter": "B", "text": "Oral levothyroxine at discharge"}, {"letter": "C", "text": "Methimazole"}, {"letter": "D", "text": "IV levothyroxine"}], "answer": "D", "explanation": "Myxedema coma → ICU.", "objective": "Altered Mental Status · Endocrine causes", "section": "Altered Mental Status"}, {"id": "156", "group": 156, "stem": "Acute onset, fluctuating attention, visual hallucinations → Diagnosis:", "options": [{"letter": "A", "text": "Delirium"}, {"letter": "B", "text": "Dementia"}, {"letter": "C", "text": "Depression"}, {"letter": "D", "text": "Primary psychosis"}], "answer": "A", "explanation": "Dementia is slow; psychosis has auditory hallucinations.", "objective": "Altered Mental Status · Delirium vs dementia", "section": "Altered Mental Status"}, {"id": "157", "group": 157, "stem": "'Unresponsive' patient whose dropped arm always avoids the face → Diagnosis:", "options": [{"letter": "A", "text": "Pseudocoma"}, {"letter": "B", "text": "Brainstem stroke"}, {"letter": "C", "text": "Opioid overdose"}, {"letter": "D", "text": "Nonconvulsive status"}], "answer": "A", "explanation": "Arm-drop test; cold calorics wake them.", "objective": "Altered Mental Status · Pseudocoma", "section": "Altered Mental Status"}, {"id": "158", "group": 158, "stem": "Abrupt-onset AMS → Suggests:", "options": [{"letter": "A", "text": "Infectious cause"}, {"letter": "B", "text": "Metabolic cause"}, {"letter": "C", "text": "Dementia"}, {"letter": "D", "text": "Vascular or structural cause"}], "answer": "D", "explanation": "Abrupt = vascular/structural; gradual = metabolic/infectious.", "objective": "Altered Mental Status · Onset pattern", "section": "Altered Mental Status"}, {"id": "159", "group": 159, "stem": "19-year-old woman found down and confused → Lab not to forget:", "options": [{"letter": "A", "text": "Lipase"}, {"letter": "B", "text": "Vitamin B12"}, {"letter": "C", "text": "ESR"}, {"letter": "D", "text": "hCG"}], "answer": "D", "explanation": "Pregnant until proven otherwise — ectopics happen in teens.", "objective": "Altered Mental Status · Initial approach", "section": "Altered Mental Status"}, {"id": "160", "group": 160, "stem": "Opioid overdose reversed, observed, back to baseline → Discharge with:", "options": [{"letter": "A", "text": "Naloxone kit"}, {"letter": "B", "text": "Flumazenil"}, {"letter": "C", "text": "Nothing further"}, {"letter": "D", "text": "Methadone starter pack"}], "answer": "A", "explanation": "Naloxone plus harm-reduction teaching.", "objective": "Altered Mental Status · Disposition", "section": "Altered Mental Status"}, {"id": "161", "group": 161, "stem": "Syncope → Minimum evaluation:", "options": [{"letter": "A", "text": "CT head and troponin"}, {"letter": "B", "text": "EEG and MRI brain"}, {"letter": "C", "text": "History, physical exam, and ECG"}, {"letter": "D", "text": "Echocardiogram and Holter"}], "answer": "C", "explanation": "Add glucose, hCG, and CBC.", "objective": "Syncope · Workup", "section": "Syncope"}, {"id": "162", "group": 162, "stem": "San Francisco Syncope Rule (CHESS) → Components:", "options": [{"letter": "A", "text": "Chest pain, hypoxia, edema, seizure, stroke"}, {"letter": "B", "text": "Cough, hemoptysis, effusion, swelling, surgery"}, {"letter": "C", "text": "Confusion, HR, ECG, sodium, sugar"}, {"letter": "D", "text": "CHF, Hct <30, abnormal ECG, SOB, SBP <90"}], "answer": "D", "explanation": "Predicts 7-day serious outcomes. Any positive → admit.", "objective": "Syncope · Risk rules", "section": "Syncope"}, {"id": "163", "group": 163, "stem": "Syncope → Most commonly missed serious outcome:", "options": [{"letter": "A", "text": "Stroke"}, {"letter": "B", "text": "Pulmonary embolism"}, {"letter": "C", "text": "Subarachnoid hemorrhage"}, {"letter": "D", "text": "Dysrhythmia"}], "answer": "D", "explanation": "Which is why the ECG is mandatory.", "objective": "Syncope · Risk rules", "section": "Syncope"}, {"id": "164", "group": 164, "stem": "Syncope during exertion with no warning → Category:", "options": [{"letter": "A", "text": "Vasovagal"}, {"letter": "B", "text": "Cardiac"}, {"letter": "C", "text": "Psychogenic"}, {"letter": "D", "text": "Orthostatic"}], "answer": "B", "explanation": "No prodrome or exertional = cardiac until proven otherwise.", "objective": "Syncope · Cardiac syncope", "section": "Syncope"}, {"id": "165", "group": 165, "stem": "Warmth, nausea, and tunnel vision before passing out at a blood draw → Category:", "options": [{"letter": "A", "text": "Cardiac"}, {"letter": "B", "text": "Orthostatic"}, {"letter": "C", "text": "Vasovagal"}, {"letter": "D", "text": "Seizure"}], "answer": "C", "explanation": "A prodrome points to vasovagal.", "objective": "Syncope · Vasovagal", "section": "Syncope"}, {"id": "166", "group": 166, "stem": "Vasovagal syncope, normal ECG, normal exam → Disposition:", "options": [{"letter": "A", "text": "ICU observation"}, {"letter": "B", "text": "Admit to telemetry"}, {"letter": "C", "text": "Neurology admission"}, {"letter": "D", "text": "Home with PCP follow-up"}], "answer": "D", "explanation": "Low risk.", "objective": "Syncope · Vasovagal", "section": "Syncope"}, {"id": "167", "group": 167, "stem": "Orthostatic hypotension → Definition:", "options": [{"letter": "A", "text": "SBP ↓ >5 or DBP ↓ >2 within 10 minutes of standing"}, {"letter": "B", "text": "MAP <65 measured while lying supine"}, {"letter": "C", "text": "HR ↑ >10 within the first minute of standing"}, {"letter": "D", "text": "SBP ↓ >20 or DBP ↓ >10 within 3 minutes of standing"}], "answer": "D", "explanation": "A heart-rate rise >30 also counts.", "objective": "Syncope · Orthostatic", "section": "Syncope"}, {"id": "168", "group": 168, "stem": "Standing: heart rate rises more than 30 with no blood pressure drop → Diagnosis:", "options": [{"letter": "A", "text": "Vasovagal syncope"}, {"letter": "B", "text": "Complete heart block"}, {"letter": "C", "text": "Orthostatic hypotension"}, {"letter": "D", "text": "POTS"}], "answer": "D", "explanation": "Postural orthostatic tachycardia syndrome.", "objective": "Syncope · Orthostatic", "section": "Syncope"}, {"id": "169", "group": 169, "stem": "Recurrent orthostatic syncope → Medications:", "options": [{"letter": "A", "text": "Furosemide or lisinopril"}, {"letter": "B", "text": "Fludrocortisone or midodrine"}, {"letter": "C", "text": "Amiodarone or digoxin"}, {"letter": "D", "text": "Metoprolol or diltiazem"}], "answer": "B", "explanation": "Also review new medications — a common culprit.", "objective": "Syncope · Orthostatic", "section": "Syncope"}, {"id": "170", "group": 170, "stem": "Young athlete collapses; murmur louder with Valsalva and standing → Diagnosis:", "options": [{"letter": "A", "text": "Hypertrophic cardiomyopathy"}, {"letter": "B", "text": "Vasovagal syncope"}, {"letter": "C", "text": "Aortic stenosis"}, {"letter": "D", "text": "Mitral stenosis"}], "answer": "A", "explanation": "Young + murmur increases with Valsalva/standing = HCM.", "objective": "Syncope · Structural heart", "section": "Syncope"}, {"id": "171", "group": 171, "stem": "Elderly patient, exertional syncope, systolic murmur at the right upper sternal border → Diagnosis:", "options": [{"letter": "A", "text": "Hypertrophic cardiomyopathy"}, {"letter": "B", "text": "Mitral regurgitation"}, {"letter": "C", "text": "Aortic stenosis"}, {"letter": "D", "text": "Orthostatic hypotension"}], "answer": "C", "explanation": "Elderly + RUSB murmur = AS.", "objective": "Syncope · Structural heart", "section": "Syncope"}, {"id": "172", "group": 172, "stem": "Loss of consciousness with a lateral tongue bite and prolonged confusion afterward → Diagnosis:", "options": [{"letter": "A", "text": "Cardiac syncope"}, {"letter": "B", "text": "Seizure"}, {"letter": "C", "text": "Vasovagal syncope"}, {"letter": "D", "text": "Orthostatic syncope"}], "answer": "B", "explanation": "A postictal phase means seizure.", "objective": "Syncope · Syncope vs seizure", "section": "Syncope"}, {"id": "173", "group": 173, "stem": "Brief jerking during a faint with immediate full recovery → Diagnosis:", "options": [{"letter": "A", "text": "Syncope"}, {"letter": "B", "text": "Generalized seizure"}, {"letter": "C", "text": "Hypoglycemia"}, {"letter": "D", "text": "Stroke"}], "answer": "A", "explanation": "Brief myoclonus is common in syncope; rapid recovery is the splitter.", "objective": "Syncope · Syncope vs seizure", "section": "Syncope"}, {"id": "174", "group": 174, "stem": "Syncope with third-degree heart block → Treatment:", "options": [{"letter": "A", "text": "Pacing"}, {"letter": "B", "text": "Midodrine"}, {"letter": "C", "text": "Fluid bolus and discharge"}, {"letter": "D", "text": "Adenosine"}], "answer": "A", "explanation": "Complete heart block is one of the reversibles.", "objective": "Syncope · Arrhythmia", "section": "Syncope"}, {"id": "175", "group": 175, "stem": "Brief unresponsiveness that resolves only after glucose is given → Classification:", "options": [{"letter": "A", "text": "Vasovagal syncope"}, {"letter": "B", "text": "Orthostatic syncope"}, {"letter": "C", "text": "Not true syncope"}, {"letter": "D", "text": "Cardiac syncope"}], "answer": "C", "explanation": "Hypoglycemia is reversible AMS, not syncope — syncope recovers on its own.", "objective": "Syncope · Mimics", "section": "Syncope"}, {"id": "176", "group": 176, "stem": "Syncope with unequal pulses in the arms → Killer to exclude:", "options": [{"letter": "A", "text": "Brugada syndrome"}, {"letter": "B", "text": "Vasovagal syncope"}, {"letter": "C", "text": "Pulmonary embolism"}, {"letter": "D", "text": "Aortic dissection"}], "answer": "D", "explanation": "Pulse differential.", "objective": "Syncope · Killers", "section": "Syncope"}, {"id": "177", "group": 177, "stem": "Syncope in a 24-year-old woman with lower abdominal pain → Test:", "options": [{"letter": "A", "text": "hCG"}, {"letter": "B", "text": "EEG"}, {"letter": "C", "text": "D-dimer"}, {"letter": "D", "text": "Tilt-table test"}], "answer": "A", "explanation": "Ruptured ectopic — pregnant until proven otherwise.", "objective": "Syncope · Killers", "section": "Syncope"}, {"id": "178", "group": 178, "stem": "Syncope with an abnormal ECG and a history of CHF → Disposition:", "options": [{"letter": "A", "text": "Outpatient Holter only"}, {"letter": "B", "text": "Admit to telemetry"}, {"letter": "C", "text": "Home with PCP follow-up"}, {"letter": "D", "text": "Neurology clinic"}], "answer": "B", "explanation": "Positive CHESS / suspected cardiac syncope is admitted.", "objective": "Syncope · Disposition", "section": "Syncope"}]};
+
+// Reshuffle-on-load: reorders questions (no two consecutive questions from the same lecture),
+// shuffles the options inside every question, and renumbers so each sitting differs.
+(function () {
+  var qs = EXAM_DATA.questions; if (!qs || qs.length < 3) return;
+  var order = [], map = {};
+  qs.forEach(function (q) { if (!map[q.group]) { map[q.group] = []; order.push(q.group); } map[q.group].push(q); });
+  var stacks = order.map(function (g) { return map[g]; });
+  function shuffled(a) { var b = a.slice(); for (var i = b.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = b[i]; b[i] = b[j]; b[j] = t; } return b; }
+  // Constructive order: never place two stacks from the same section back to back.
+  var bySec = {}, secs = [];
+  shuffled(stacks).forEach(function (s) { var k = s[0].section; if (!bySec[k]) { bySec[k] = []; secs.push(k); } bySec[k].push(s); });
+  var seq = [], prev = null, left = stacks.length;
+  while (left > 0) {
+    var cands = secs.filter(function (k) { return bySec[k].length && k !== prev; });
+    if (!cands.length) cands = secs.filter(function (k) { return bySec[k].length; });
+    var pick = null;
+    cands.forEach(function (k) { if (bySec[k].length * 2 > left) pick = k; });
+    if (!pick) {
+      var tot = 0; cands.forEach(function (k) { tot += bySec[k].length; });
+      var r = Math.random() * tot;
+      for (var i = 0; i < cands.length; i++) { r -= bySec[cands[i]].length; if (r < 0) { pick = cands[i]; break; } }
+      if (!pick) pick = cands[cands.length - 1];
+    }
+    seq.push(bySec[pick].pop()); prev = pick; left--;
+  }
+  var LET = 'ABCDEFGH';
+  var out = [];
+  seq.forEach(function (st, gi) {
+    st.forEach(function (q, qi) {
+      if (q.options && q.options.length > 1) {
+        var keyText = null; q.options.forEach(function (o) { if (o.letter === q.answer) keyText = o.text; });
+        var texts = shuffled(q.options.map(function (o) { return o.text; }));
+        q.options = texts.map(function (t, i) { return { letter: LET[i], text: t }; });
+        q.options.forEach(function (o) { if (o.text === keyText) q.answer = o.letter; });
+      }
+      q.group = gi + 1;
+      q.id = qi === 0 ? String(gi + 1) : String(gi + 1) + LET[qi - 1];
+      out.push(q);
+    });
+  });
+  EXAM_DATA.questions = out;
+})();
+
+
+(function () {
+  const questions = EXAM_DATA.questions;
+  const byId = {};
+  questions.forEach(q => { byId[q.id] = q; });
+
+  // Build ordered groups (page = one group: parent + follow-ups)
+  const groupOrder = [];
+  const groupMap = {};
+  questions.forEach(q => {
+    if (!groupMap[q.group]) { groupMap[q.group] = []; groupOrder.push(q.group); }
+    groupMap[q.group].push(q);
+  });
+  const groups = groupOrder.map(g => groupMap[g]);
+
+  // In-memory state only (no localStorage — not supported in this environment)
+  const answers = {};        // question id -> chosen letter
+  const flagged = {};        // question id -> true, set by the learner at any point (never affects score)
+  let mode = 'exam';         // 'exam' | 'results' | 'review' | 'missed'
+  let pageList = groups.map((_, i) => i);  // indices into groups for current mode
+  let page = 0;
+  let lastGrade = null;      // {correct, graded, total, partial, sections}
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  document.title = EXAM_DATA.title || 'Interactive Exam';
+  $('exam-title').textContent = EXAM_DATA.title || 'Interactive Exam';
+
+  function answeredCount() { return Object.keys(answers).length; }
+
+  function renderProgress() {
+    const done = answeredCount();
+    $('progress-meta').textContent =
+      mode === 'exam'
+        ? 'Page ' + (page + 1) + ' of ' + pageList.length + ' · ' + done + '/' + questions.length + ' answered'
+        : (mode === 'review' ? 'Reviewing · page ' + (page + 1) + ' of ' + pageList.length : '');
+    $('progress-fill').style.width = (questions.length ? (done / questions.length) * 100 : 0) + '%';
+  }
+
+  function feedbackHtml(q, chosen) {
+    const good = chosen === q.answer;
+    const correctOpt = q.options.find(o => o.letter === q.answer);
+    let html = '<div class="feedback ' + (good ? 'good' : 'bad') + '">';
+    html += '<div class="verdict">' + (good ? '✓ Correct' : '✗ Incorrect — correct answer: ' +
+      esc(q.answer) + (correctOpt ? '. ' + esc(correctOpt.text) : '')) + '</div>';
+    if (q.explanation) html += '<div>' + esc(q.explanation) + '</div>';
+    if (q.objective) html += '<div class="obj">' + esc(q.objective) + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // Lab values as a table. q.labs is [{test, result, range}]. If the stem contains
+  // the marker [[LABS]] the table goes there (so the vignette can continue after
+  // the labs); otherwise it follows the stem.
+  function labsHtml(q) {
+    if (!q.labs || !q.labs.length) return '';
+    const hasRange = q.labs.some(l => l.range);
+    let html = '<table class="labs"><thead><tr><th>Test</th><th>Result</th>' +
+      (hasRange ? '<th>Reference Range</th>' : '') + '</tr></thead><tbody>';
+    q.labs.forEach(l => {
+      html += '<tr><td>' + esc(l.test) + '</td><td class="res">' + esc(l.result) + '</td>' +
+        (hasRange ? '<td class="ref">' + (l.range ? '(' + esc(String(l.range).replace(/^\(|\)$/g, '')) + ')' : '') + '</td>' : '') + '</tr>';
+    });
+    return html + '</tbody></table>';
+  }
+
+  function stemHtml(q) {
+    const stem = String(q.stem == null ? '' : q.stem);
+    const table = labsHtml(q);
+    if (table && stem.indexOf('[[LABS]]') !== -1) {
+      const parts = stem.split('[[LABS]]');
+      return '<div class="stem">' + esc(parts[0].replace(/\s+$/, '')) + '</div>' + table +
+        (parts[1] && parts[1].trim() ? '<div class="stem">' + esc(parts[1].replace(/^\s+/, '')) + '</div>' : '');
+    }
+    return '<div class="stem">' + esc(stem.replace('[[LABS]]', '')) + '</div>' + table;
+  }
+
+  function questionHtml(q) {
+    const chosen = answers[q.id];
+    const answered = chosen !== undefined;
+    let html = '<div class="qcard" data-qid="' + esc(q.id) + '">';
+    html += '<span class="qnum">Question ' + esc(q.id) + '</span>';
+    html += stemHtml(q);
+    if (q.image) html += '<img class="qimg" src="' + q.image + '" alt="Question exhibit">';
+    q.options.forEach(o => {
+      let cls = 'opt';
+      if (answered) {
+        if (o.letter === q.answer) cls += ' correct';
+        else if (o.letter === chosen) cls += ' incorrect';
+        else cls += ' dim';
+      }
+      html += '<button class="' + cls + '" data-letter="' + esc(o.letter) + '"' + (answered ? ' disabled' : '') + '>' +
+        '<span class="letter">' + esc(o.letter) + '.</span><span>' + esc(o.text) + '</span></button>';
+    });
+    if (answered) html += feedbackHtml(q, chosen);
+    html += flagHtml(q);
+    html += '</div>';
+    return html;
+  }
+
+  // Flagging: available on every question in every mode, right or wrong, answered or
+  // not. A flagged question joins the missed list and the copy-out, so a question that
+  // was guessed correctly (or not understood) can still be carried into the next round
+  // of study. Flagging never changes the score — it is a bookmark, not a second answer.
+  function flagHtml(q) {
+    const on = !!flagged[q.id];
+    return '<div class="flagrow"><button class="flagbtn' + (on ? ' on' : '') + '" data-flag="' +
+      esc(q.id) + '">⚑ ' + (on ? 'Flagged' : 'Flag for review') + '</button></div>';
+  }
+
+  function bindFlags() {
+    $('main').querySelectorAll('[data-flag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-flag');
+        if (flagged[id]) delete flagged[id]; else flagged[id] = true;
+        if (mode === 'missed') {                 // toggle in place; the list is rebuilt on re-entry
+          btn.classList.toggle('on', !!flagged[id]);
+          btn.textContent = '⚑ ' + (flagged[id] ? 'Flagged' : 'Flag for review');
+          return;
+        }
+        renderPage(true);
+      });
+    });
+  }
+
+  function renderPage(preserveScroll) {
+    const savedY = window.scrollY;
+    const group = groups[pageList[page]];
+
+    // Progressive reveal: during the exam a follow-up appears only once the
+    // question before it has been answered. A stack releases information in
+    // order — showing 1B's options while 1 is unanswered gives away 1.
+    // Review and results modes show the whole stack at once.
+    let shown = group.length;
+    if (mode === 'exam') {
+      shown = 1;
+      while (shown < group.length && answers[group[shown - 1].id] !== undefined) shown++;
+    }
+    const visible = group.slice(0, shown);
+
+    // Tiered sizing: more questions on the page -> tighter text, less scrolling
+    const tier = visible.length >= 4 ? ' c4' : (visible.length === 3 ? ' c3' : (visible.length === 2 ? ' c2' : ''));
+    let html = '<div class="group' + tier + '">';
+    html += questionHtml(visible[0]);
+    if (visible.length > 1) {
+      html += '<div class="followups">';
+      for (let i = 1; i < visible.length; i++) html += questionHtml(visible[i]);
+      html += '</div>';
+    }
+    if (mode === 'exam' && shown < group.length) {
+      const left = group.length - shown;
+      html += '<div class="pending">' + left + ' more question' + (left === 1 ? '' : 's') +
+        ' in this case — answer above to continue</div>';
+    }
+    html += '</div>';
+    $('main').innerHTML = html;
+
+    // Wire option clicks
+    $('main').querySelectorAll('.qcard').forEach(card => {
+      const qid = card.getAttribute('data-qid');
+      card.querySelectorAll('.opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (mode !== 'exam' || answers[qid] !== undefined) return;
+          answers[qid] = btn.getAttribute('data-letter');
+          renderPage(true); // keep scroll position so the user stays at the question they just answered
+        });
+      });
+    });
+    bindFlags();
+
+    renderProgress();
+    renderNav();
+    if (preserveScroll) window.scrollTo(0, savedY);
+    else window.scrollTo(0, 0);
+  }
+
+  function renderNav() {
+    const last = page >= pageList.length - 1;
+    $('btn-back').disabled = page === 0;
+    $('btn-next').textContent = mode === 'review' && last ? 'Back to results' : 'Next →';
+    $('btn-next').disabled = mode === 'exam' && last;
+    $('btn-grade').classList.toggle('hidden', mode !== 'exam');
+    $('btn-submit').classList.toggle('hidden', mode !== 'exam' || !last);
+    $('btn-grade').disabled = answeredCount() === 0;
+  }
+
+  function computeGrade(partial) {
+    const graded = partial ? questions.filter(q => answers[q.id] !== undefined) : questions;
+    let correct = 0;
+    const sections = {};
+    graded.forEach(q => {
+      const sec = q.section || 'All questions';
+      if (!sections[sec]) sections[sec] = { correct: 0, total: 0 };
+      sections[sec].total++;
+      if (answers[q.id] === q.answer) { correct++; sections[sec].correct++; }
+    });
+    return { correct, graded: graded.length, total: questions.length, partial, sections };
+  }
+
+  function missedQuestions() {                 // answered wrong, or flagged by the learner
+    return questions.filter(q => flagged[q.id] ||
+      (answers[q.id] !== undefined && answers[q.id] !== q.answer));
+  }
+
+  function showResults(partial) {
+    lastGrade = computeGrade(partial);
+    mode = 'results';
+    const r = lastGrade;
+    const pct = r.graded ? Math.round((r.correct / r.graded) * 1000) / 10 : 0;
+
+    const secEntries = Object.keys(r.sections).map(name => ({
+      name,
+      pct: r.sections[name].total ? r.sections[name].correct / r.sections[name].total : 0,
+      correct: r.sections[name].correct,
+      total: r.sections[name].total
+    })).sort((a, b) => b.pct - a.pct);
+
+    let best = null, worst = null;
+    if (secEntries.length > 1) {
+      best = secEntries[0].name;
+      worst = secEntries[secEntries.length - 1].name;
+      if (secEntries[0].pct === secEntries[secEntries.length - 1].pct) { best = null; worst = null; }
+    }
+
+    let html = '<div class="results-card">';
+    html += '<div class="score-sub">' + (r.partial ? 'Score so far' : 'Final score') + '</div>';
+    html += '<div class="score-big">' + pct + '%</div>';
+    html += '<div class="score-sub">' + r.correct + ' correct out of ' + r.graded + ' question' + (r.graded === 1 ? '' : 's') +
+      (r.partial ? ' completed (of ' + r.total + ' total)' : '') + '</div>';
+    if (r.partial) html += '<div class="score-note">Graded from your current place — unanswered questions are not counted.</div>';
+    html += '</div>';
+
+    html += '<div class="sections-card"><h2>Performance by section</h2>';
+    secEntries.forEach(s => {
+      const p = Math.round(s.pct * 100);
+      let tag = '';
+      if (s.name === best) tag = '<span class="sec-tag strong">STRONGEST</span>';
+      if (s.name === worst) tag = '<span class="sec-tag weak">WEAKEST</span>';
+      const fillCls = s.name === best ? 'hi' : (s.name === worst ? 'lo' : '');
+      html += '<div class="sec-row"><div class="sec-head"><span class="sec-name">' + esc(s.name) + tag +
+        '</span><span>' + s.correct + '/' + s.total + ' (' + p + '%)</span></div>' +
+        '<div class="sec-track"><div class="sec-fill ' + fillCls + '" style="width:' + p + '%"></div></div></div>';
+    });
+    html += '</div>';
+
+    const missed = missedQuestions().length;
+    html += '<div class="results-actions">';
+    if (missed) html += '<button class="btn primary" id="btn-review-missed">Review missed &amp; flagged (' + missed + ')</button>';
+    html += '<button class="btn ghost" id="btn-review-all">Review all answered</button>';
+    if (r.partial && r.graded < r.total) html += '<button class="btn submit" id="btn-continue">Continue exam</button>';
+    html += '<button class="btn ghost" id="btn-restart">Restart exam</button>';
+    html += '</div>';
+
+    $('main').innerHTML = html;
+    $('banner').classList.add('hidden');
+    $('navbar').classList.add('hidden');
+    $('progress-meta').textContent = r.partial ? 'Partial grade' : 'Exam complete';
+
+    const rm = $('btn-review-missed');
+    if (rm) rm.addEventListener('click', showMissedReview);
+    $('btn-review-all').addEventListener('click', startReviewAll);
+    const cont = $('btn-continue');
+    if (cont) cont.addEventListener('click', resumeExam);
+    $('btn-restart').addEventListener('click', restart);
+    window.scrollTo(0, 0);
+  }
+
+  function startReviewAll() {
+    const answeredGroupIdx = [];
+    groups.forEach((g, i) => { if (g.some(q => answers[q.id] !== undefined)) answeredGroupIdx.push(i); });
+    pageList = answeredGroupIdx;
+    if (!pageList.length) return;
+    mode = 'review';
+    page = 0;
+    $('navbar').classList.remove('hidden');
+    $('banner').textContent = 'Reviewing your answers';
+    $('banner').classList.remove('hidden');
+    renderPage();
+  }
+
+  // All missed questions on ONE page, with a copy button for pasting into a
+  // "things I miss" tracking document.
+  function showMissedReview() {
+    const missed = missedQuestions();
+    if (!missed.length) return;
+    mode = 'missed';
+    const missedIds = {};
+    missed.forEach(q => { missedIds[q.id] = true; });
+
+    let html = '<div class="review-actions">' +
+      '<button class="btn primary" id="btn-copy-missed">Copy missed &amp; flagged</button>' +
+      '<button class="btn ghost" id="btn-missed-back">&larr; Back to results</button></div>';
+
+    groups.forEach(g => {
+      const misses = g.filter(q => missedIds[q.id]);
+      if (!misses.length) return;
+      html += '<div class="group">';
+      // If a follow-up was missed but its parent (which carries the vignette) was not,
+      // show the parent stem as context so the follow-up makes sense on its own.
+      if (!missedIds[g[0].id]) {
+        html += '<div class="qcard context"><span class="qnum">Case — Question ' + esc(g[0].id) + '</span>' +
+          stemHtml(g[0]) + '</div>';
+      }
+      misses.forEach(q => { html += questionHtml(q); });
+      html += '</div>';
+    });
+
+    $('main').innerHTML = html;
+    $('navbar').classList.add('hidden');
+    $('banner').textContent = 'Missed & flagged (' + missed.length + ')';
+    $('banner').classList.remove('hidden');
+    $('progress-meta').textContent = 'Reviewing ' + missed.length + ' missed or flagged question' + (missed.length === 1 ? '' : 's');
+    bindFlags();
+
+    $('btn-missed-back').addEventListener('click', () => showResults(lastGrade ? lastGrade.partial : true));
+    $('btn-copy-missed').addEventListener('click', copyMissed);
+    window.scrollTo(0, 0);
+  }
+
+  // Plain-text stem with the lab table flattened to one line per lab
+  function stemText(q) {
+    const stem = String(q.stem == null ? '' : q.stem);
+    if (!q.labs || !q.labs.length) return stem.replace('[[LABS]]', '').trim();
+    const rows = q.labs.map(l => '  ' + l.test + ': ' + l.result + (l.range ? ' (ref ' + String(l.range).replace(/^\(|\)$/g, '') + ')' : '')).join('\n');
+    const i = stem.indexOf('[[LABS]]');
+    const before = i === -1 ? stem : stem.slice(0, i);
+    const hasHeader = /\b(labs|laboratory (studies|results|values))\s*:?\s*$/i.test(before);   // stem already says "Labs:"
+    const block = (hasHeader ? '' : 'Labs:\n') + rows;
+    return (i !== -1 ? before.replace(/\s+$/, '') + '\n' + block + '\n' + stem.slice(i + 8).replace(/^\s+/, '') : stem + '\n' + block).trim();
+  }
+
+  function missedAsText() {
+    const missed = missedQuestions();
+    const blocks = missed.map(q => {
+      const group = groupMap[q.group];
+      const lines = ['Question ' + q.id];
+      if (group[0].id !== q.id) lines.push('Case: ' + stemText(group[0]));
+      lines.push(stemText(q));
+      q.options.forEach(o => lines.push(o.letter + '. ' + o.text));
+      if (flagged[q.id]) lines.push(answers[q.id] === q.answer
+        ? 'FLAGGED by me — answered correctly but not understood' : 'FLAGGED by me');
+      lines.push(answers[q.id] === undefined ? 'Not answered' : 'My answer: ' + answers[q.id]);
+      const correctOpt = q.options.find(o => o.letter === q.answer);
+      lines.push('Correct answer: ' + q.answer + (correctOpt ? '. ' + correctOpt.text : ''));
+      if (q.explanation) lines.push('Rationale: ' + q.explanation);
+      if (q.objective) lines.push('Objective: ' + q.objective);
+      return lines.join('\n');
+    });
+    return ((EXAM_DATA.title || 'Exam') + ' — missed & flagged questions\n\n') + blocks.join('\n\n----------------\n\n');
+  }
+
+  function copyMissed() {
+    const text = missedAsText();
+    const btn = $('btn-copy-missed');
+    const done = ok => {
+      btn.textContent = ok ? '✓ Copied!' : 'Copy failed — select & copy manually';
+      setTimeout(() => { btn.textContent = 'Copy missed & flagged'; }, 2500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => done(true), () => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    done(ok);
+  }
+
+  function resumeExam() {
+    mode = 'exam';
+    pageList = groups.map((_, i) => i);
+    // Jump to first page with an unanswered question
+    let target = pageList.length - 1;
+    for (let i = 0; i < groups.length; i++) {
+      if (groups[i].some(q => answers[q.id] === undefined)) { target = i; break; }
+    }
+    page = target;
+    $('navbar').classList.remove('hidden');
+    $('banner').classList.add('hidden');
+    renderPage();
+  }
+
+  function restart() {
+    Object.keys(answers).forEach(k => delete answers[k]);
+    Object.keys(flagged).forEach(k => delete flagged[k]);
+    lastGrade = null;
+    mode = 'exam';
+    pageList = groups.map((_, i) => i);
+    page = 0;
+    $('navbar').classList.remove('hidden');
+    $('banner').classList.add('hidden');
+    renderPage();
+  }
+
+  $('btn-back').addEventListener('click', () => { if (page > 0) { page--; renderPage(); } });
+  $('btn-next').addEventListener('click', () => {
+    if (page < pageList.length - 1) { page++; renderPage(); }
+    else if (mode === 'review') showResults(lastGrade ? lastGrade.partial : true);
+  });
+  $('btn-grade').addEventListener('click', () => showResults(true));
+  $('btn-submit').addEventListener('click', () => showResults(false));
+
+  renderPage();
+})();
+</script>
+</body>
+</html>
